@@ -15,11 +15,19 @@ uv run python -m personal_netflix.evaluation.evaluate
 
 ## Evaluation
 
-- Each user's latest 20% of ratings are the test set, and the 10% before those are validation.
-- A held-out movie counts as relevant if the user rated it 4 or higher.
-- Models are compared on validation with Recall@10 and NDCG@10. Test is for the final comparison only.
-- Known limitation: training data from one user can be later than test data from another. See
-  `src/personal_netflix/data/split.py` for the reason.
+Each model recommends 10 movies per user, and we check them against movies the user liked later.
+
+- **Recall@10:** how many of the liked movies did we find?
+- **NDCG@10** (Normalized Discounted Cumulative Gain): did we also put them near the top?
+
+| Model | Recall@10 | NDCG@10 |
+|---|---|---|
+| Popularity baseline | 0.0733 | 0.0642 |
+
+*Validation set of `ml-latest-small`, 561 users.*
+
+[How we evaluate, and why](docs/evaluation.md) explains the metrics, the data split and the known
+limitations.
 
 ## Roadmap
 
