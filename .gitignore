@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.idea/
+# Downloaded by personal_netflix.data.download, so there is no need to commit it
+/data/
+/artifacts/
+.env
