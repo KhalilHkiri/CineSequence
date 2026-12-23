@@ -4,7 +4,7 @@ A movie recommender built end to end: from simple baselines to deep learning, se
 
 ## Setup
 
-Needs [uv](https://docs.astral.sh/uv/).
+Needs [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
 
 ```
 uv sync
@@ -12,6 +12,24 @@ uv run python -m personal_netflix.data.download
 uv run pytest
 uv run python -m personal_netflix.evaluation.evaluate
 ```
+
+## Run the app
+
+```
+npm --prefix frontend install
+npm --prefix frontend run build
+uv run python -m personal_netflix.api
+```
+
+Open http://127.0.0.1:8000 and rate a movie you love with 4 or 5 stars. The recommendations come from
+the item kNN model, and each one says which of your movies it is based on. Your ratings stay in your
+browser.
+
+Movies have designed covers by default. For real posters and plot summaries, copy `.env.example` to
+`.env` and add a free TMDB token.
+
+To work on the frontend with live reload, keep the server running, start
+`npm --prefix frontend run dev` and open the address it prints.
 
 ## Evaluation
 
@@ -23,6 +41,7 @@ Each model recommends 10 movies per user, and we check them against movies the u
 | Model | Recall@10 | NDCG@10 |
 |---|---|---|
 | Popularity baseline | 0.0733 | 0.0642 |
+| Item kNN | 0.1144 | 0.0993 |
 
 *Validation set of `ml-latest-small`, 561 users.*
 
@@ -34,7 +53,7 @@ limitations.
 - [x] 1. Data, evaluation and popularity baseline
 - [ ] 2. Item kNN and matrix factorisation from scratch
 - [ ] 3. Two-tower network and a model of watch order in PyTorch
-- [ ] 4. FastAPI backend with recommendations for new users
+- [x] 4. FastAPI backend with recommendations for new users
 - [ ] 5. React interface with a model comparison page
 - [ ] 6. Docker, automated checks, experiment tracking and a live demo
 

@@ -9,3 +9,6 @@ __pycache__/
 .env
 # Personal study notes
 /notes/
+# Frontend
+node_modules/
+/frontend/dist/
