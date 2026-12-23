@@ -85,6 +85,7 @@ and which settings give the best lists.
 | Model | Recall@10 | NDCG@10 |
 |---|---|---|
 | Popularity baseline | 0.0733 | 0.0642 |
+| Item kNN | 0.1144 | 0.0993 |
 
 *Validation set of `ml-latest-small`, 561 users.*
 

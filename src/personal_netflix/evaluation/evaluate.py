@@ -1,4 +1,4 @@
-"""Score the baseline. Run: uv run python -m personal_netflix.evaluation.evaluate"""
+"""Compare the models. Run: uv run python -m personal_netflix.evaluation.evaluate"""
 
 from statistics import fmean
 from typing import Protocol
@@ -8,6 +8,7 @@ import pandas as pd
 from personal_netflix.data.download import download
 from personal_netflix.data.split import split_by_user_time
 from personal_netflix.evaluation.metrics import ndcg_at_k, recall_at_k
+from personal_netflix.models.item_knn import ItemKNNRecommender
 from personal_netflix.models.popularity import PopularityRecommender
 
 LIKED_RATING = 4.0
@@ -34,10 +35,10 @@ def evaluate(model: Recommender, held_out: pd.DataFrame, k: int = 10) -> dict[st
 
 def main() -> None:
     split = split_by_user_time(pd.read_csv(download() / "ratings.csv"))
-    model = PopularityRecommender().fit(split.train)
     # Compare models on validation. Test stays untouched until the final comparison.
-    for name, value in evaluate(model, split.validation).items():
-        print(f"{name:>10}: {value:.4f}" if isinstance(value, float) else f"{name:>10}: {value}")
+    for model in (PopularityRecommender(), ItemKNNRecommender()):
+        scores = evaluate(model.fit(split.train), split.validation)
+        print(type(model).__name__, *(f"{name}={value:.4g}" for name, value in scores.items()))
 
 
 if __name__ == "__main__":
