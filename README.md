@@ -37,6 +37,10 @@ You can stop this at any time and run it again to continue.
 To work on the frontend with live reload, keep the server running, start
 `npm --prefix frontend run dev` and open the address it prints.
 
+## How it works
+
+[How we recommend movies, and why](docs/approach.md) explains each model and the reasons for our choices.
+
 ## Evaluation
 
 Each model recommends 10 movies per user, and we check them against movies the user liked later.
