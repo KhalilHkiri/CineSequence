@@ -96,6 +96,36 @@ The scores are low, but they are for comparing models under the same setup, not 
 - **Recall@10 cannot reach 1 here.** About 24% of scored users liked more than 10 held-out movies,
   so a perfect model would average 0.90.
 
+## Choosing the number of neighbours for item kNN
+
+| Neighbours | Recall@10 | NDCG@10 |
+|---|---|---|
+| 1 | 0.0641 | 0.0722 |
+| 2 | 0.0905 | 0.0883 |
+| 5 | 0.1029 | 0.0977 |
+| 10 | 0.1088 | 0.0980 |
+| **20** | 0.1144 | 0.0993 |
+| 50 | 0.1113 | 0.0981 |
+| 100 | 0.1107 | 0.0979 |
+| 500 | 0.1141 | 0.1024 |
+| 2,000 | 0.1140 | 0.1034 |
+| 7,534 (all) | 0.1139 | 0.1033 |
+
+Very few neighbours clearly hurt. From 20 upwards, the averages barely change, so we compared 20 and
+2,000 user by user:
+
+| Metric | 2,000 better | 20 better | Tie | p-value |
+|---|---|---|---|---|
+| Recall@10 | 53 | 45 | 463 | 0.48 |
+| NDCG@10 | 107 | 86 | 368 | 0.15 |
+
+The p-value comes from a sign test: if both settings were equally good, a split at least this uneven
+would happen by chance 48% and 15% of the time. That is too often to call 2,000 better. It does not
+prove that they are equal, because 561 users are too few to detect a small difference.
+
+We keep 20, the simpler model. To reproduce the tables, run
+`uv run python -m personal_netflix.evaluation.tune_knn`.
+
 ## Known limitations
 
 - **Time overlap between users.** One user's training ratings can be newer than another user's test
