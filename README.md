@@ -26,7 +26,13 @@ the item kNN model, and each one says which of your movies it is based on. Your 
 browser.
 
 Movies have designed covers by default. For real posters and plot summaries, copy `.env.example` to
-`.env` and add a free TMDB token.
+`.env`, add a free TMDB token and look up every movie once:
+
+```
+uv run python -m personal_netflix.api.fetch_posters
+```
+
+You can stop this at any time and run it again to continue.
 
 To work on the frontend with live reload, keep the server running, start
 `npm --prefix frontend run dev` and open the address it prints.

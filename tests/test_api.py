@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from personal_netflix.api.app import create_app
+from personal_netflix.api.fetch_posters import fetch_all
 from personal_netflix.api.tmdb import TmdbClient
 from personal_netflix.data.catalogue import Catalogue, parse_title
 from personal_netflix.models.item_knn import ItemKNNRecommender
@@ -94,3 +95,24 @@ def test_tmdb_poster_is_cached_and_failures_are_not(make_client, tmp_path):
     assert client.get("/api/movies/10").json()["overview"] == "Wake up."
     assert len(requests) == 2
     assert str(requests[0].url) == "https://api.themoviedb.org/3/movie/603"
+
+
+def test_fetch_all_counts_results_and_retries_only_failures(tmp_path):
+    answers = {
+        1: httpx.Response(200, json={"poster_path": "/1.jpg", "overview": ""}),
+        2: httpx.Response(404),
+        3: httpx.Response(429),
+    }
+    requested = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        movie = int(request.url.path.rsplit("/", 1)[1])
+        requested.append(movie)
+        return answers[movie]
+
+    tmdb = TmdbClient("token", tmp_path, httpx.MockTransport(respond))
+    assert fetch_all(tmdb, [1, 2, 3, 1]) == (1, 1, 1)
+    requested.clear()
+    answers[3] = httpx.Response(200, json={"poster_path": "/3.jpg"})
+    assert fetch_all(tmdb, [1, 2, 3]) == (2, 1, 0)
+    assert requested == [3]

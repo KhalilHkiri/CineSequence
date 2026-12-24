@@ -23,7 +23,7 @@ def main() -> None:
     # The settings were chosen with the time split. For real use, no rating is held back.
     model = ItemKNNRecommender().fit(ratings)
 
-    token = os.getenv("TMDB_TOKEN")
+    token = os.getenv("TMDB_READ_ACCESS_TOKEN")
     app = create_app(
         catalogue=Catalogue.load(folder, ratings),
         model=model,
