@@ -35,3 +35,29 @@ def split_by_user_time(
     in_train = position < validation_start
     in_test = position >= test_start
     return Split(ordered[in_train], ordered[~in_train & ~in_test], ordered[in_test])
+
+
+def split_by_date(
+    ratings: pd.DataFrame, validation_start: str, test_start: str, min_history: int = 5
+) -> Split:
+    """Train on everything before one date, validate up to the next and test on the rest.
+
+    This is how a live system works: it only knows the past. No training rating is newer than a
+    held-out one. Held-out ratings are kept only for users with at least min_history earlier
+    ratings, because none of the models can personalise for people they know nothing about.
+    """
+    first, second = (int(pd.Timestamp(day).timestamp()) for day in (validation_start, test_start))
+    if first >= second:
+        raise ValueError("Validation must start before test")
+
+    time = ratings["timestamp"]
+
+    def known_users(held_out: pd.DataFrame, start: int) -> pd.DataFrame:
+        history = ratings.loc[time < start, "userId"].value_counts()
+        return held_out[held_out["userId"].isin(history.index[history >= min_history])]
+
+    return Split(
+        ratings[time < first],
+        known_users(ratings[(time >= first) & (time < second)], first),
+        known_users(ratings[time >= second], second),
+    )

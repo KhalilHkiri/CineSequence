@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from personal_netflix.data.split import split_by_user_time
+from personal_netflix.data.split import split_by_date, split_by_user_time
 from personal_netflix.models.popularity import PopularityRecommender
 
 
@@ -36,6 +36,21 @@ def test_split_does_not_depend_on_row_order(ratings):
 def test_split_rejects_fractions_that_leave_no_training_data(ratings):
     with pytest.raises(ValueError):
         split_by_user_time(ratings, validation_fraction=0.5, test_fraction=0.5)
+
+
+def test_split_by_date_trains_on_the_past_only():
+    days = pd.to_datetime(["2020-01-01", "2020-06-01", "2021-03-01", "2022-03-01"])
+    seconds = (days - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)
+    rows = [(1, movie, 4.0, second) for movie, second in enumerate(seconds)]
+    rows += [(2, 0, 4.0, seconds[2]), (2, 1, 4.0, seconds[3])]  # New in 2021
+    ratings = pd.DataFrame(rows, columns=["userId", "movieId", "rating", "timestamp"])
+
+    split = split_by_date(ratings, "2021-01-01", "2022-01-01", min_history=2)
+    assert split.train["movieId"].tolist() == [0, 1]
+    assert split.validation[["userId", "movieId"]].values.tolist() == [[1, 2]]
+    assert split.test[["userId", "movieId"]].values.tolist() == [[1, 3]]
+    with pytest.raises(ValueError):
+        split_by_date(ratings, "2022-01-01", "2021-01-01")
 
 
 def test_popularity_ranks_by_count_and_skips_seen_movies():

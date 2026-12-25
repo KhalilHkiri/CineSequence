@@ -1,15 +1,19 @@
-"""Compare the models. Run: uv run python -m personal_netflix.evaluation.evaluate"""
+"""Compare the models. Run: uv run python -m personal_netflix.evaluation.evaluate [dataset]"""
 
+import argparse
+import time
 from typing import Protocol
 
 import pandas as pd
 
-from personal_netflix.data.download import download
-from personal_netflix.data.split import split_by_user_time
+from personal_netflix.data.download import LARGE, SMALL, download
+from personal_netflix.data.ratings import load_ratings
+from personal_netflix.data.split import split_by_date, split_by_user_time
 from personal_netflix.evaluation.metrics import ndcg_at_k, recall_at_k
 from personal_netflix.models.item_knn import ItemKNNRecommender
 from personal_netflix.models.matrix_factorisation import MatrixFactorisationRecommender
 from personal_netflix.models.popularity import PopularityRecommender
+from personal_netflix.models.sparse_item_knn import SparseItemKNNRecommender
 
 LIKED_RATING = 4.0
 
@@ -41,14 +45,32 @@ def evaluate(model: Recommender, held_out: pd.DataFrame, k: int = 10) -> pd.Data
 
 
 def main() -> None:
-    split = split_by_user_time(pd.read_csv(download() / "ratings.csv"))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("dataset", nargs="?", choices=[SMALL, LARGE], default=SMALL)
+    dataset = parser.parse_args().dataset
+    ratings = load_ratings(download(dataset))
+
     # Compare models on validation. Test stays untouched until the final comparison.
-    models = (PopularityRecommender(), ItemKNNRecommender(), MatrixFactorisationRecommender())
-    averages = {
-        type(model).__name__: evaluate(model.fit(split.train), split.validation).mean()
-        for model in models
-    }
-    print(pd.DataFrame(averages).T.round(4))
+    if dataset == LARGE:
+        train, validation, _ = split_by_date(ratings, "2022-01-01", "2023-01-01")
+        models = (PopularityRecommender(), SparseItemKNNRecommender())
+    else:
+        # Too few users are active on both sides of a date, so each user gets their own cutoff.
+        train, validation, _ = split_by_user_time(ratings)
+        models = (PopularityRecommender(), ItemKNNRecommender(), MatrixFactorisationRecommender())
+    del ratings
+
+    scores = {}
+    for model in models:
+        start = time.perf_counter()
+        model.fit(train)
+        fitted = time.perf_counter()
+        scores[type(model).__name__] = evaluate(model, validation)
+        done = time.perf_counter()
+        print(f"{type(model).__name__}: fit {fitted - start:.0f} s, score {done - fitted:.0f} s")
+    users = len(scores["PopularityRecommender"])
+    print(f"\n{users} validation users")
+    print(pd.DataFrame({name: table.mean() for name, table in scores.items()}).T.round(4))
 
 
 if __name__ == "__main__":
