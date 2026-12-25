@@ -8,6 +8,7 @@ from personal_netflix.data.download import download
 from personal_netflix.data.split import split_by_user_time
 from personal_netflix.evaluation.metrics import ndcg_at_k, recall_at_k
 from personal_netflix.models.item_knn import ItemKNNRecommender
+from personal_netflix.models.matrix_factorisation import MatrixFactorisationRecommender
 from personal_netflix.models.popularity import PopularityRecommender
 
 LIKED_RATING = 4.0
@@ -42,9 +43,10 @@ def evaluate(model: Recommender, held_out: pd.DataFrame, k: int = 10) -> pd.Data
 def main() -> None:
     split = split_by_user_time(pd.read_csv(download() / "ratings.csv"))
     # Compare models on validation. Test stays untouched until the final comparison.
+    models = (PopularityRecommender(), ItemKNNRecommender(), MatrixFactorisationRecommender())
     averages = {
         type(model).__name__: evaluate(model.fit(split.train), split.validation).mean()
-        for model in (PopularityRecommender(), ItemKNNRecommender())
+        for model in models
     }
     print(pd.DataFrame(averages).T.round(4))
 
