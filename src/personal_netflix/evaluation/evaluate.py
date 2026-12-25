@@ -14,6 +14,9 @@ from personal_netflix.models.item_knn import ItemKNNRecommender
 from personal_netflix.models.matrix_factorisation import MatrixFactorisationRecommender
 from personal_netflix.models.popularity import PopularityRecommender
 from personal_netflix.models.sparse_item_knn import SparseItemKNNRecommender
+from personal_netflix.models.sparse_matrix_factorisation import (
+    SparseMatrixFactorisationRecommender,
+)
 
 LIKED_RATING = 4.0
 
@@ -53,22 +56,32 @@ def main() -> None:
     # Compare models on validation. Test stays untouched until the final comparison.
     if dataset == LARGE:
         train, validation, _ = split_by_date(ratings, "2022-01-01", "2023-01-01")
-        models = (PopularityRecommender(), SparseItemKNNRecommender())
+        # The best of the settings we tried on validation.
+        models = {
+            "Popularity": PopularityRecommender(),
+            "Item kNN": SparseItemKNNRecommender(n_neighbours=20),
+            "MF on stars": SparseMatrixFactorisationRecommender(64, penalty=60),
+            "MF on watched": SparseMatrixFactorisationRecommender(64, penalty=100, rating_weight=1),
+        }
     else:
         # Too few users are active on both sides of a date, so each user gets their own cutoff.
         train, validation, _ = split_by_user_time(ratings)
-        models = (PopularityRecommender(), ItemKNNRecommender(), MatrixFactorisationRecommender())
+        models = {
+            "Popularity": PopularityRecommender(),
+            "Item kNN": ItemKNNRecommender(),
+            "MF on stars": MatrixFactorisationRecommender(),
+        }
     del ratings
 
     scores = {}
-    for model in models:
+    for name, model in models.items():
         start = time.perf_counter()
         model.fit(train)
         fitted = time.perf_counter()
-        scores[type(model).__name__] = evaluate(model, validation)
+        scores[name] = evaluate(model, validation)
         done = time.perf_counter()
-        print(f"{type(model).__name__}: fit {fitted - start:.0f} s, score {done - fitted:.0f} s")
-    users = len(scores["PopularityRecommender"])
+        print(f"{name}: fit {fitted - start:.0f} s, score {done - fitted:.0f} s")
+    users = len(scores["Popularity"])
     print(f"\n{users} validation users")
     print(pd.DataFrame({name: table.mean() for name, table in scores.items()}).T.round(4))
 

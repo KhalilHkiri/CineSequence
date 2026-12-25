@@ -13,6 +13,9 @@ uv run pytest
 uv run python -m personal_netflix.evaluation.evaluate
 ```
 
+This uses the small dataset. For the results below, add `ml-32m` to the last command. That downloads
+MovieLens 32M (about 1 GB unpacked) and takes roughly 15 minutes and 4 GB of free memory.
+
 ## Run the app
 
 ```
@@ -50,10 +53,16 @@ Each model recommends 10 movies per user, and we check them against movies the u
 
 | Model | Recall@10 | NDCG@10 |
 |---|---|---|
-| Popularity baseline | 0.0733 | 0.0642 |
-| Item kNN | 0.1144 | 0.0993 |
+| Popularity baseline | 0.0250 | 0.0529 |
+| Item kNN | 0.0465 | 0.0894 |
+| Matrix factorisation on star ratings | 0.0489 | 0.0833 |
+| **Matrix factorisation on who watched what** | **0.0515** | **0.0973** |
 
-*Validation set of `ml-latest-small`, 561 users.*
+*MovieLens 32M: trained on 30 million ratings from before 2022, scored on what 5,665 users liked in
+2022. The ratings from 2023 are kept for the final comparison.*
+
+Matrix factorisation lost to item kNN on a small dataset. With more users, and trained on who watched
+what instead of on the stars, it became our best model.
 
 [How we evaluate, and why](docs/evaluation.md) explains the metrics, the data split and the known
 limitations.
@@ -61,7 +70,7 @@ limitations.
 ## Roadmap
 
 - [x] 1. Data, evaluation and popularity baseline
-- [ ] 2. Item kNN and matrix factorisation from scratch
+- [x] 2. Item kNN and matrix factorisation from scratch
 - [ ] 3. Two-tower network and a model of watch order in PyTorch
 - [x] 4. FastAPI backend with recommendations for new users
 - [ ] 5. React interface with a model comparison page
@@ -69,6 +78,7 @@ limitations.
 
 ## Data
 
-[MovieLens](https://grouplens.org/datasets/movielens/latest/) `ml-latest-small`, for non-commercial use.
+[MovieLens](https://grouplens.org/datasets/movielens/) `ml-latest-small` for the app and `ml-32m` for
+the model comparison, both for non-commercial use.
 F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context.
 ACM Transactions on Interactive Intelligent Systems 5, 4, Article 19. https://doi.org/10.1145/2827872

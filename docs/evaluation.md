@@ -13,8 +13,11 @@ The code is in [`metrics.py`](../src/personal_netflix/evaluation/metrics.py) and
 
 ## The setup
 
-1. Split each user's ratings by time: the oldest 70% for training, the next 10% for validation and
-   the newest 20% for testing.
+1. Split the ratings by time, so that models learn from the past and are tested on what came later:
+   - **MovieLens 32M:** train on everything before 2022, validate on 2022 and test on 2023. This is how
+     a live system works. We score users with at least 5 earlier ratings.
+   - **`ml-latest-small`:** too few users are active on both sides of a date. Each user gets their own
+     cutoff instead: the oldest 70% for training, the next 10% for validation, the newest 20% for test.
 2. Train the model on the training ratings only.
 3. Ask it for 10 movies per user, leaving out those the user rated in training.
 4. Compare that list with the held-out movies the user rated 4 or higher. We call these *relevant*.
@@ -80,18 +83,49 @@ nothing at all. The gradient is therefore zero almost everywhere, and gradient d
 Models that need training minimise a smooth loss instead. Recall and NDCG then tell us which model
 and which settings give the best lists.
 
+## Results on MovieLens 32M
+
+| Model | Recall@10 | NDCG@10 |
+|---|---|---|
+| Popularity baseline | 0.0250 | 0.0529 |
+| Item kNN | 0.0465 | 0.0894 |
+| Matrix factorisation on star ratings | 0.0489 | 0.0833 |
+| **Matrix factorisation on who watched what** | **0.0515** | **0.0973** |
+
+*5,665 validation users, 30.3 million training ratings.*
+
+We compared the models user by user with a sign test:
+
+| Comparison | Metric | Better | Worse | Tie | p-value |
+|---|---|---|---|---|---|
+| Watched against kNN | Recall@10 | 1,117 | 859 | 3,689 | < 0.001 |
+| Watched against kNN | NDCG@10 | 1,419 | 1,152 | 3,094 | < 0.001 |
+| Stars against kNN | Recall@10 | 1,029 | 1,128 | 3,508 | 0.03 |
+| Stars against kNN | NDCG@10 | 1,246 | 1,392 | 3,027 | 0.005 |
+
+Training on who watched what clearly beats kNN. Training on the stars does not: its average recall is
+higher, but it does worse for more users than it helps.
+
+The settings were chosen on the same validation data, from only a few options per model: 20, 50 and 200
+neighbours for kNN (20 was best), and two penalties for each matrix factorisation, picked after a search
+on about 25,000 users. The scores are therefore slightly optimistic. The test set will settle it.
+
 ## How to read the scores
 
 | Model | Recall@10 | NDCG@10 |
 |---|---|---|
 | Popularity baseline | 0.0733 | 0.0642 |
 | Item kNN | 0.1144 | 0.0993 |
+| Matrix factorisation on star ratings | 0.0788 | 0.0677 |
 
 *Validation set of `ml-latest-small`, 561 users.*
 
+Compare scores only within one table. These are higher than the ones on MovieLens 32M because the task is
+easier: there are ten times fewer movies to choose from.
+
 The scores are low, but they are for comparing models under the same setup, not grades out of 1:
 
-- **Unrated is not disliked.** Users have rated only 1.7% of all user-movie pairs. A recommendation
+- **Unrated is not disliked.** Here, users have rated only 1.7% of all user-movie pairs. A recommendation
   the user would have loved still counts as a miss if they never rated it.
 - **Recall@10 cannot reach 1 here.** About 24% of scored users liked more than 10 held-out movies,
   so a perfect model would average 0.90.
@@ -129,8 +163,9 @@ We keep 20, the simpler model. To reproduce the tables, run
 ## Known limitations
 
 - **Time overlap between users.** One user's training ratings can be newer than another user's test
-  ratings. A single cutoff date would prevent this but leaves only about 28 usable users in this
-  small dataset. We plan to revisit it on a larger one.
+  ratings. This affects only `ml-latest-small`, where a single cutoff date leaves about 28 usable users.
+- **Rated is not watched.** More than half of the users of MovieLens 32M entered all their ratings within
+  a day, so the dates often say when a movie was rated, not when it was watched.
 - **All likes count equally.** A movie rated 5 is worth the same as one rated 4.
 - **Quality is more than accuracy.** These metrics do not reward variety or new discoveries, and
   they favour popular movies because those are rated most often.

@@ -7,7 +7,7 @@ This page explains the models, from the simplest to the most complex, and the re
 |---|---|---|
 | Popularity | Recommend what most people have rated | Done |
 | Item kNN | Recommend movies similar to the ones you liked | Done |
-| Matrix factorisation | Learn a short vector for every user and movie | In progress |
+| Matrix factorisation | Learn a short vector for every user and movie | Done |
 
 ## The data
 
@@ -58,12 +58,15 @@ Each movie is a point whose coordinates are the ratings of all users.
 
 - Ratings below 4 only hide a movie. They do not push similar movies down.
 - Someone who has not liked any movie yet gets no recommendations.
-- The similarities are stored as a full table of all pairs, which will not fit in memory for a much
-  larger dataset.
+- The simple version stores the similarities of all pairs of movies, which does not fit in memory for a
+  large dataset. [`sparse_item_knn.py`](../src/personal_netflix/models/sparse_item_knn.py) gives the same
+  results and stores only the neighbours it keeps.
 
 ## Matrix factorisation
 
-*In progress: this section describes the plan.*
+*Code: [`matrix_factorisation.py`](../src/personal_netflix/models/matrix_factorisation.py), and
+[`sparse_matrix_factorisation.py`](../src/personal_netflix/models/sparse_matrix_factorisation.py) for
+large data*
 
 Item kNN describes a movie by 610 ratings, most of them missing. Matrix factorisation describes it by
 a few learned numbers without gaps, called latent factors. With so few numbers, the model has to find
@@ -135,4 +138,35 @@ The movie step works the same way, with the roles of users and movies swapped.
 | Penalties $`\lambda_1, \lambda_2`$ | Overfitting | Underfitting: all predictions shrink towards 0 |
 | Training rounds | The loss is still falling | Wasted time, possibly overfitting |
 
-The factors and the penalties affect each other, so we will tune them together on the validation set.
+The factors and the penalties affect each other, so we tune them together on the validation set.
+
+### Learning from who watched what
+
+Trained on the stars, the model answers "how would this user rate the movie *if* they watched it?" We need
+the answer to another question: "will they watch it and like it?" Which movies people choose to watch is a
+strong hint, and the loss above ignores it because it skips every empty cell.
+
+The second version follows Hu, Koren and Volinsky (2008). Every cell of the table now has a target and a
+weight:
+
+| | Target $`t_{ui}`$ | Weight $`c_{ui}`$ |
+|---|---|---|
+| Rated | 1 | $`1 + \alpha r_{ui}`$ |
+| Not rated | 0 | 1 |
+
+```math
+L(P, Q) = \sum_{u,i} c_{ui} \left(t_{ui} - p_u^\top q_i\right)^2
++ \lambda \sum_u \lVert p_u \rVert^2 + \lambda \sum_i \lVert q_i \rVert^2
+```
+
+- **A rated movie weighs more**, and more stars weigh more still. For an empty cell we do not know whether
+  the user dislikes the movie or has never heard of it, so it counts less.
+- **The weight of empty cells is not 0.** Otherwise all targets would be 1 and nothing would stop the model
+  from predicting high values everywhere.
+- **It stays fast.** The sum covers every pair, but the part with weight 1 is the same for all users. We
+  calculate it once per step and add a correction for the movies each user rated.
+
+We treat a rated movie as watched, because the data has no other sign of it. A 1-star rating therefore still counts
+as a small vote for similar movies.
+
+On MovieLens 32M, this version is [our best model so far](evaluation.md#results-on-movielens-32m).
