@@ -2,7 +2,14 @@ import pytest
 import torch
 
 from personal_netflix.data.sequences import PADDING
-from personal_netflix.models.transformer import MovieAndPositionVectors, visible_positions
+from personal_netflix.models.transformer import (
+    Block,
+    MovieAndPositionVectors,
+    NextMovieTransformer,
+    SelfAttention,
+    attention,
+    visible_positions,
+)
 
 N_MOVIES, LENGTH, SIZE = 10, 4, 3
 
@@ -67,3 +74,141 @@ def test_visible_positions_differ_between_users():
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a graphics card")
 def test_visible_positions_works_on_the_graphics_card():
     assert visible_positions(torch.tensor([[0, 0, 7, 2]]).cuda()).device.type == "cuda"
+
+
+def test_attention_gives_the_worked_example():
+    queries = torch.tensor([[[1.0, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]]])
+    keys = torch.tensor([[[1.0, 1, 1, 1], [0, 0, 0, 0], [1, 1, 0, 0]]])
+    values = torch.tensor([[[1.0, 0], [0, 1], [1, 1]]])
+    result = attention(queries, keys, values, visible_positions(torch.tensor([[5, 7, 1]])))
+    expected = torch.tensor([[[1.000, 0.000], [0.881, 0.119], [0.910, 0.335]]])
+    torch.testing.assert_close(result, expected, atol=0.001, rtol=0)
+
+
+def test_attention_matches_pytorch():
+    torch.manual_seed(0)
+    queries, keys, values = torch.randn(3, 2, 4, 8)
+    visible = visible_positions(torch.tensor([[0, 0, 7, 2], [5, 7, 1, 3]]))
+    expected = torch.nn.functional.scaled_dot_product_attention(queries, keys, values, visible)
+    torch.testing.assert_close(attention(queries, keys, values, visible), expected)
+
+
+def test_attention_ignores_later_movies():
+    torch.manual_seed(0)
+    queries, keys, values = torch.randn(3, 1, 4, 8)
+    visible = visible_positions(torch.tensor([[5, 7, 1, 3]]))
+    before = attention(queries, keys, values, visible)
+    keys[0, 3], values[0, 3] = 100, 100  # Change only the last movie
+    after = attention(queries, keys, values, visible)
+    torch.testing.assert_close(after[0, :3], before[0, :3])
+    assert not torch.allclose(after[0, 3], before[0, 3])
+
+
+@pytest.fixture
+def self_attention():
+    torch.manual_seed(0)
+    return SelfAttention(size=8)
+
+
+def test_self_attention_uses_its_own_queries_keys_and_values(self_attention):
+    vectors = torch.randn(2, 4, 8)
+    visible = visible_positions(torch.tensor([[0, 0, 7, 2], [5, 7, 1, 3]]))
+    result = self_attention(vectors, visible)
+    expected = attention(
+        self_attention.to_query(vectors),
+        self_attention.to_key(vectors),
+        self_attention.to_value(vectors),
+        visible,
+    )
+    assert result.shape == (2, 4, 8)
+    torch.testing.assert_close(result, expected)
+
+
+def test_queries_keys_and_values_are_three_different_versions(self_attention):
+    vectors = torch.randn(2, 4, 8)
+    queries, keys, values = (
+        layer(vectors)
+        for layer in (self_attention.to_query, self_attention.to_key, self_attention.to_value)
+    )
+    assert not torch.allclose(queries, keys)
+    assert not torch.allclose(keys, values)
+    assert not torch.allclose(queries, values)
+
+
+def test_training_can_change_all_three_matrices(self_attention):
+    visible = visible_positions(torch.tensor([[5, 7, 1, 3]]))
+    self_attention(torch.randn(1, 4, 8), visible).sum().backward()
+    for layer in (self_attention.to_query, self_attention.to_key, self_attention.to_value):
+        assert torch.any(layer.weight.grad != 0)
+
+
+@pytest.fixture
+def block():
+    torch.manual_seed(0)
+    return Block(size=8)
+
+
+def test_block_adds_both_steps_to_the_vectors(block):
+    vectors = torch.randn(2, 4, 8)
+    visible = visible_positions(torch.tensor([[0, 0, 7, 2], [5, 7, 1, 3]]))
+    looked = vectors + block.attention(block.attention_norm(vectors), visible)
+    expected = looked + block.network(block.network_norm(looked))
+    torch.testing.assert_close(block(vectors, visible), expected)
+
+
+def test_block_network_is_not_just_one_matrix(block):
+    a, b = torch.randn(2, 8)
+    nothing = block.network(torch.zeros(8))
+    # Without something like ReLU in between, these two would be equal.
+    together = block.network(a + b) - nothing
+    apart = (block.network(a) - nothing) + (block.network(b) - nothing)
+    assert not torch.allclose(together, apart, atol=1e-4)
+
+
+def test_block_does_not_look_at_later_movies(block):
+    vectors = torch.randn(1, 4, 8)
+    visible = visible_positions(torch.tensor([[5, 7, 1, 3]]))
+    before = block(vectors, visible)
+    vectors[0, 3] = torch.randn(8)  # Change only the last movie
+    torch.testing.assert_close(block(vectors, visible)[0, :3], before[0, :3])
+
+
+@pytest.fixture
+def model():
+    torch.manual_seed(0)
+    return NextMovieTransformer(N_MOVIES, LENGTH, size=8, n_blocks=2)
+
+
+def test_model_runs_all_parts_in_order(model):
+    movies = torch.tensor([[0, 0, 7, 2], [5, 7, 1, N_MOVIES]])
+    expected = model.vectors(movies)
+    assert len(model.blocks) == 2
+    for block in model.blocks:
+        expected = block(expected, visible_positions(movies))
+    expected = model.final_norm(expected)
+    assert model(movies).shape == (2, LENGTH, 8)
+    torch.testing.assert_close(model(movies), expected)
+
+
+def test_scores_compare_the_history_with_every_movie(model):
+    histories = model(torch.tensor([[0, 0, 7, 2], [5, 7, 1, 3]]))
+    scores = model.scores(histories)
+    assert scores.shape == (2, LENGTH, N_MOVIES + 1)
+    expected = torch.dot(histories[1, 3], model.vectors.movie_vectors.weight[6])
+    torch.testing.assert_close(scores[1, 3, 6], expected)
+    # To recommend, we only need the last position of each user.
+    torch.testing.assert_close(model.scores(histories[:, -1]), scores[:, -1])
+
+
+def test_model_does_not_see_the_answer(model):
+    one = model(torch.tensor([[5, 7, 1, 3]]))
+    other = model(torch.tensor([[5, 7, 1, 8]]))  # Only the last movie differs
+    torch.testing.assert_close(one[0, :3], other[0, :3])
+    assert not torch.allclose(one[0, 3], other[0, 3])
+
+
+def test_model_training_reaches_every_block(model):
+    model.scores(model(torch.tensor([[5, 7, 1, 3]]))).logsumexp(dim=-1).sum().backward()
+    without_gradient = [name for name, weight in model.named_parameters() if weight.grad is None]
+    assert len(list(model.parameters())) > 20  # The blocks must be registered with PyTorch
+    assert without_gradient == []

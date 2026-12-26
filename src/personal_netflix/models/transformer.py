@@ -1,5 +1,7 @@
 """A transformer that guesses the next movie from the movies before it. See docs/approach.md."""
 
+import math
+
 import torch
 from torch import nn
 
@@ -55,3 +57,127 @@ def visible_positions(movies: torch.Tensor) -> torch.Tensor:
     is_my_self = torch.eye(movies.size(1), dtype=torch.bool, device=movies.device)
     is_a_real_movie = torch.unsqueeze(movies != PADDING, dim=1)
     return (not_later_than_me & is_a_real_movie) | is_my_self
+
+
+def attention(
+    queries: torch.Tensor, keys: torch.Tensor, values: torch.Tensor, visible: torch.Tensor
+) -> torch.Tensor:
+    """Return, for every position, a mix of the values of the positions it may look at.
+
+    Args:
+        queries: What each position looks for, with shape (users, length, size).
+        keys: What each position offers, with shape (users, length, size).
+        values: What each position passes on, with shape (users, length, value size).
+        visible: Who may look at whom, from visible_positions, with shape (users, length, length).
+
+    Returns:
+        The mixes, with shape (users, length, value size).
+    """
+    softmax = nn.Softmax(dim=-1)
+    fill_scores = ((queries @ (torch.transpose(keys, 1, 2))) / math.sqrt(keys.size(2))).masked_fill(
+        ~visible, float("-inf")
+    )
+    return softmax(fill_scores) @ values
+
+
+class SelfAttention(nn.Module):
+    """Let every movie look back at the history, with queries, keys and values that are learned.
+
+    Args:
+        size: The number of values in each vector.
+    """
+
+    def __init__(self, size: int):
+        super().__init__()
+        self.to_query = nn.Linear(size, size)
+        self.to_key = nn.Linear(size, size)
+        self.to_value = nn.Linear(size, size)
+
+    def forward(self, vectors: torch.Tensor, visible: torch.Tensor) -> torch.Tensor:
+        """Return, for every position, a mix of the positions it may look at.
+
+        Args:
+            vectors: One vector per movie, with shape (users, length, size).
+            visible: Who may look at whom, with shape (users, length, length).
+
+        Returns:
+            The mixes, with shape (users, length, size).
+        """
+        query = self.to_query(vectors)
+        key = self.to_key(vectors)
+        value = self.to_value(vectors)
+
+        return attention(query, key, value, visible)
+
+
+class Block(nn.Module):
+    """Look at the other movies, then think about what was found.
+
+    Args:
+        size: The number of values in each vector.
+    """
+
+    def __init__(self, size: int):
+        super().__init__()
+        self.attention_norm = nn.LayerNorm(size)
+        self.attention = SelfAttention(size)
+        self.network_norm = nn.LayerNorm(size)
+        self.network = nn.Sequential(nn.Linear(size, size), nn.ReLU(), nn.Linear(size, size))
+
+    def forward(self, vectors: torch.Tensor, visible: torch.Tensor) -> torch.Tensor:
+        """Return the vectors with the results of both steps added.
+
+        Args:
+            vectors: One vector per movie, with shape (users, length, size).
+            visible: Who may look at whom, with shape (users, length, length).
+
+        Returns:
+            The new vectors, with shape (users, length, size).
+        """
+        norm_vectors = self.attention_norm(vectors)
+        residual = self.attention(norm_vectors, visible) + vectors
+        norm_residual = self.network_norm(residual)
+        return self.network(norm_residual) + residual
+
+
+class NextMovieTransformer(nn.Module):
+    """Read each history in order and guess, at every position, which movie comes next.
+
+    Args:
+        n_movies: The number of real movies. They are numbered from 1 to n_movies; 0 is padding.
+        length: The number of positions in every history.
+        size: The number of values in each vector.
+        n_blocks: How many blocks to run one after the other.
+    """
+
+    def __init__(self, n_movies: int, length: int, size: int, n_blocks: int):
+        super().__init__()
+        self.vectors = MovieAndPositionVectors(n_movies, length, size)
+        self.blocks = nn.ModuleList([Block(size) for _ in range(n_blocks)])
+        self.final_norm = nn.LayerNorm(size)
+
+    def forward(self, movies: torch.Tensor) -> torch.Tensor:
+        """Return, for every position, a vector that describes the history up to there.
+
+        Args:
+            movies: Movie numbers, with shape (users, length).
+
+        Returns:
+            Vectors, with shape (users, length, size).
+        """
+        vectors = self.vectors(movies)
+        visible = visible_positions(movies)
+        for block in self.blocks:
+            vectors = block(vectors, visible)
+        return self.final_norm(vectors)
+
+    def scores(self, histories: torch.Tensor) -> torch.Tensor:
+        """Return how well every movie fits as the next one.
+
+        Args:
+            histories: Vectors from forward, with shape (users, length, size) or (users, size).
+
+        Returns:
+            One score per movie, including padding, with shape (..., n_movies + 1).
+        """
+        return histories @ self.vectors.movie_vectors.weight.T

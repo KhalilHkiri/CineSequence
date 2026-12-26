@@ -174,7 +174,7 @@ On MovieLens 32M, this version is [our best model so far](evaluation.md#results-
 
 ## Transformer
 
-*In progress: the first building blocks exist, but there is no trained model and there are no results yet.*
+*In progress: the model is built, but not yet trained on real ratings, so there are no results yet.*
 
 The models above see which movies a user rated, but not in which order. A transformer reads them in order
 and guesses the next one, much like a language model guesses the next word. We follow SASRec (Kang and
