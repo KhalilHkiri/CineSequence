@@ -12,6 +12,7 @@ dependencies = [
     "pandas>=3.1.2",
     "python-dotenv>=1.2.4",
     "scipy>=1.18.1",
+    "torch==2.9.1",
     "uvicorn>=0.58.0",
 ]
 
@@ -37,3 +38,12 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+# On Windows, PyPI only has the processor version of PyTorch; this index has the graphics card one.
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", marker = "sys_platform == 'win32'" }]

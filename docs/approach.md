@@ -8,6 +8,7 @@ This page explains the models, from the simplest to the most complex, and the re
 | Popularity | Recommend what most people have rated | Done |
 | Item kNN | Recommend movies similar to the ones you liked | Done |
 | Matrix factorisation | Learn a short vector for every user and movie | Done |
+| Transformer | Read the movies in order and guess the next one | In progress |
 
 ## The data
 
@@ -170,3 +171,40 @@ We treat a rated movie as watched, because the data has no other sign of it. A 1
 as a small vote for similar movies.
 
 On MovieLens 32M, this version is [our best model so far](evaluation.md#results-on-movielens-32m).
+
+## Transformer
+
+*In progress: the first building blocks exist, but there is no trained model and there are no results yet.*
+
+The models above see which movies a user rated, but not in which order. A transformer reads them in order
+and guesses the next one, much like a language model guesses the next word. We follow SASRec (Kang and
+McAuley, 2018, "Self-Attentive Sequential Recommendation").
+
+### The training data
+
+1. Group the ratings by user and sort them by time. Each user becomes one ordered list of movies.
+2. The target is the same list, shifted by one: after each movie, the model has to guess the next.
+3. Bring all lists to the same length. Short ones are padded, long ones are shortened or cut into pieces.
+
+| Position | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Input | Toy Story | Shrek | Alien | The Matrix |
+| Target | Shrek | Alien | The Matrix | Terminator |
+
+### First version: ignore the stars
+
+The first version only sees which movies were rated and in what order. A 1-star movie looks the same as a
+5-star one. This is a known weakness, because we only count movies rated 4 or higher as relevant. We accept
+it to get a simple baseline, and then test these changes one at a time, so that we know which one helps:
+
+| Change | Idea | Result |
+|---|---|---|
+| Stars in the input | Add a learned vector for the rating, like the one for the position | Not tested yet |
+| Liked movies as targets | Only practise guessing movies rated 4 or higher | Not tested yet |
+
+### The order is not the order of watching
+
+The timestamps say when a movie was rated. Half of the ratings in MovieLens 32M come 10 seconds or less
+after the same user's previous one, and 17% have exactly the same time. Part of the order may therefore
+reflect how the website listed the movies, not what people watched next. A service that records when a movie
+is played would have a much better signal.
