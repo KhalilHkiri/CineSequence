@@ -16,6 +16,14 @@ uv run python -m personal_netflix.evaluation.evaluate
 This uses the small dataset. For the results below, add `ml-32m` to the last command. That downloads
 MovieLens 32M (about 1 GB unpacked) and takes roughly 15 minutes and 4 GB of free memory.
 
+The transformer has its own command. It takes about 80 minutes on an RTX 2060 graphics card. The second
+command shows the progress at http://localhost:6006:
+
+```
+uv run python -m personal_netflix.evaluation.train_transformer
+uv run tensorboard --logdir data/logs
+```
+
 ## Run the app
 
 ```
@@ -57,12 +65,17 @@ Each model recommends 10 movies per user, and we check them against movies the u
 | Item kNN | 0.0465 | 0.0894 |
 | Matrix factorisation on star ratings | 0.0489 | 0.0833 |
 | **Matrix factorisation on who watched what** | **0.0515** | **0.0973** |
+| Transformer | 0.0488 | 0.0792 |
 
 *MovieLens 32M: trained on 30 million ratings from before 2022, scored on what 5,665 users liked in
 2022. The ratings from 2023 are kept for the final comparison.*
 
 Matrix factorisation lost to item kNN on a small dataset. With more users, and trained on who watched
 what instead of on the stars, it became our best model.
+
+The first version of the transformer does not beat it on average. But it finds about twice as many liked
+movies for users with more than 1,000 ratings, and guesses the very next movie more often. See
+[the comparison](docs/evaluation.md#the-transformer-against-matrix-factorisation).
 
 [How we evaluate, and why](docs/evaluation.md) explains the metrics, the data split and the known
 limitations.

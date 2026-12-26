@@ -20,7 +20,10 @@ class MovieAndPositionVectors(nn.Module):
     def __init__(self, n_movies: int, length: int, size: int):
         super().__init__()
         self.movie_vectors = nn.Embedding(n_movies + 1, size, padding_idx=0)
+        nn.init.normal_(self.movie_vectors.weight, mean=0, std=0.02)
+        self.movie_vectors.weight.data[PADDING] = 0
         self.position_vectors = nn.Embedding(length, size)
+        nn.init.normal_(self.position_vectors.weight, mean=0, std=0.02)
         self.length = length
 
     def forward(self, movies: torch.Tensor) -> torch.Tensor:

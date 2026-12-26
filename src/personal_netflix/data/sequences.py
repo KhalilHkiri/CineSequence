@@ -1,6 +1,9 @@
 """Turn rating histories into training examples for the transformer. See docs/approach.md."""
 
+from typing import NamedTuple
+
 import numpy as np
+import pandas as pd
 
 PADDING = 0  # Means "nothing here", so real movies are numbered from 1.
 
@@ -15,12 +18,77 @@ def input_and_target(history: np.ndarray, length: int) -> tuple[np.ndarray, np.n
         history: The movie numbers of one user, oldest first.
         length: The number of positions.
     """
-    return _fit(history[:-1], length), _fit(history[1:], length)
+    return fit_to_length(history[:-1], length), fit_to_length(history[1:], length)
 
 
-def _fit(movies: np.ndarray, length: int) -> np.ndarray:
+def fit_to_length(movies: np.ndarray, length: int) -> np.ndarray:
     """Keep the latest movies and pad at the front, so the result has exactly length numbers."""
     latest = movies[-length:]
     fitted = np.full(length, PADDING, dtype=movies.dtype)
     fitted[length - len(latest) :] = latest
     return fitted
+
+
+def cut_into_pieces(history: np.ndarray, length: int) -> list[np.ndarray]:
+    """Cut a long history into pieces of at most length + 1 movies, oldest piece first.
+
+    Every movie except the very first is the target of exactly one piece, so neighbouring pieces
+    share one movie. Cutting starts at the end, so only the oldest piece can be shorter.
+
+    Args:
+        history: The movie numbers of one user, oldest first.
+        length: The number of positions the model has.
+
+    Returns:
+        The pieces, ready for input_and_target. Empty if there is nothing to guess.
+    """
+    pieces = []
+    for end in range(len(history), 1, -length):
+        start = max(0, end - length - 1)
+        pieces.insert(0, history[start:end])
+    return pieces
+
+
+def user_histories(
+    ratings: pd.DataFrame, movie_ids: np.ndarray, seed: int = 0
+) -> dict[int, np.ndarray]:
+    """Return the movies of every user as movie numbers, oldest first.
+
+    Many ratings of one user have exactly the same time. Their order is unknown, so it is random.
+    Sorting them by movie id instead would teach the model a pattern that is not real.
+
+    Args:
+        ratings: One row per rating, with userId, movieId and timestamp.
+        movie_ids: The known movies, sorted. The first one gets number 1. Others are left out.
+        seed: Makes the random order reproducible.
+    """
+    known = ratings["movieId"].isin(movie_ids).to_numpy()
+    users, movies, times = (
+        ratings[column].to_numpy()[known] for column in ("userId", "movieId", "timestamp")
+    )
+    tie_breaker = np.random.default_rng(seed).random(len(users), dtype=np.float32)
+    order = np.lexsort((tie_breaker, times, users))
+    numbers = (np.searchsorted(movie_ids, movies[order]) + 1).astype(np.int32)
+    user_ids, starts = np.unique(users[order], return_index=True)
+    return dict(zip(user_ids.tolist(), np.split(numbers, starts[1:]), strict=True))
+
+
+class TrainingExamples(NamedTuple):
+    inputs: np.ndarray  # What the model sees, with shape (pieces, length)
+    targets: np.ndarray  # What it must guess, with shape (pieces, length)
+    movie_ids: np.ndarray  # The MovieLens id of movie number i is movie_ids[i - 1]
+
+
+def training_examples(ratings: pd.DataFrame, length: int) -> TrainingExamples:
+    """Turn a table of ratings into everything the transformer needs for training."""
+    movie_ids = np.unique(ratings["movieId"].to_numpy())
+    pieces = [
+        piece
+        for history in user_histories(ratings, movie_ids).values()
+        for piece in cut_into_pieces(history, length)
+    ]
+    inputs = np.empty((len(pieces), length), dtype=np.int32)
+    targets = np.empty((len(pieces), length), dtype=np.int32)
+    for i, piece in enumerate(pieces):
+        inputs[i], targets[i] = input_and_target(piece, length)
+    return TrainingExamples(inputs, targets, movie_ids)

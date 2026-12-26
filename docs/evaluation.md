@@ -91,6 +91,7 @@ and which settings give the best lists.
 | Item kNN | 0.0465 | 0.0894 |
 | Matrix factorisation on star ratings | 0.0489 | 0.0833 |
 | **Matrix factorisation on who watched what** | **0.0515** | **0.0973** |
+| Transformer | 0.0488 | 0.0792 |
 
 *5,665 validation users, 30.3 million training ratings.*
 
@@ -107,8 +108,52 @@ Training on who watched what clearly beats kNN. Training on the stars does not: 
 higher, but it does worse for more users than it helps.
 
 The settings were chosen on the same validation data, from only a few options per model: 20, 50 and 200
-neighbours for kNN (20 was best), and two penalties for each matrix factorisation, picked after a search
-on about 25,000 users. The scores are therefore slightly optimistic. The test set will settle it.
+neighbours for kNN (20 was best), two penalties for each matrix factorisation, picked after a search on
+about 25,000 users, and 5 epochs for the transformer (the fourth was best). The scores are therefore
+slightly optimistic. The test set will settle it.
+
+## The transformer against matrix factorisation
+
+We saved the transformer after every epoch:
+
+| Epoch | Training loss | Validation loss | Recall@10 | NDCG@10 |
+|---|---|---|---|---|
+| 1 | 6.68 | 8.22 | 0.0453 | 0.0743 |
+| 2 | 6.40 | 8.15 | 0.0477 | 0.0781 |
+| 3 | 6.35 | 8.13 | 0.0475 | 0.0796 |
+| **4** | 6.33 | 8.12 | **0.0488** | 0.0792 |
+| 5 | 6.31 | 8.12 | 0.0480 | 0.0770 |
+
+The validation loss has levelled off, so more epochs alone are unlikely to help much. The two losses come
+from different users and years, so the gap between them does not by itself show overfitting.
+
+The rest of this section uses epoch 4 and compares it with matrix factorisation on who watched what:
+
+| Metric | Transformer better | Worse | Tie | p-value |
+|---|---|---|---|---|
+| Recall@10 | 1,146 | 1,459 | 3,060 | < 0.001 |
+| NDCG@10 | 1,321 | 1,697 | 2,647 | < 0.001 |
+
+The average hides a large difference between users:
+
+| Ratings before 2022 | Users | Recall@10, matrix factorisation | Recall@10, transformer | Transformer better / worse |
+|---|---|---|---|---|
+| 5 to 50 | 429 | **0.0962** | 0.0629 | 72 / 141 |
+| 51 to 200 | 1,546 | **0.0657** | 0.0461 | 210 / 466 |
+| 201 to 1,000 | 2,772 | 0.0460 | 0.0479 | 571 / 685 |
+| More than 1,000 | 918 | 0.0235 | **0.0487** | 293 / 167 |
+
+- **Long histories favour the transformer.** Between 201 and 1,000 ratings, the result is mixed: its
+  average is slightly higher, but it does worse for more users.
+- **It is better at what it was trained for.** The first movie a user rated in 2022, whatever the stars, is in
+  its top 10 for 8.5% of users, against 4.7% for matrix factorisation. Our metrics ask a different
+  question: which movies did the user like during the whole year?
+- **It recommends a wider range of movies:** 3,966 different ones across all users, against 2,180. They are
+  also less well known. Half of its recommendations rank below about 1,700th in popularity, against
+  about 250th.
+
+We chose these groups after seeing the average, on validation data, so the test set has to confirm them. If
+they hold, the two models complement each other, and a ranking model could combine their candidates.
 
 ## How to read the scores
 

@@ -8,7 +8,7 @@ This page explains the models, from the simplest to the most complex, and the re
 | Popularity | Recommend what most people have rated | Done |
 | Item kNN | Recommend movies similar to the ones you liked | Done |
 | Matrix factorisation | Learn a short vector for every user and movie | Done |
-| Transformer | Read the movies in order and guess the next one | In progress |
+| Transformer | Read the movies in order and guess the next one | First version done |
 
 ## The data
 
@@ -174,7 +174,9 @@ On MovieLens 32M, this version is [our best model so far](evaluation.md#results-
 
 ## Transformer
 
-*In progress: the model is built, but not yet trained on real ratings, so there are no results yet.*
+*Code: [`transformer.py`](../src/personal_netflix/models/transformer.py),
+[`transformer_training.py`](../src/personal_netflix/models/transformer_training.py) and
+[`transformer_recommender.py`](../src/personal_netflix/models/transformer_recommender.py)*
 
 The models above see which movies a user rated, but not in which order. A transformer reads them in order
 and guesses the next one, much like a language model guesses the next word. We follow SASRec (Kang and
@@ -201,6 +203,25 @@ it to get a simple baseline, and then test these changes one at a time, so that 
 |---|---|---|
 | Stars in the input | Add a learned vector for the rating, like the one for the position | Not tested yet |
 | Liked movies as targets | Only practise guessing movies rated 4 or higher | Not tested yet |
+
+### The training
+
+| Setting | Value |
+|---|---|
+| Movies the model sees at once | 50 |
+| Numbers per vector | 64 |
+| Blocks | 2 |
+| Pieces of history per step | 64 |
+| Optimiser | Adam with learning rate 0.001 |
+| Epochs | 5, about 15 minutes each on an RTX 2060 |
+
+An epoch is one round through all 694,385 pieces of history. The loss is the cross-entropy over all 73,483
+movies. We have not tuned any setting except the number of epochs.
+
+### Results of the first version
+
+It scores below matrix factorisation on average, but clearly above it for users with long histories. See
+[the comparison](evaluation.md#the-transformer-against-matrix-factorisation).
 
 ### The order is not the order of watching
 
