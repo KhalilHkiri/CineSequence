@@ -7,6 +7,10 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 5.0"
     }
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.14"
+    }
   }
 
   # Where Terraform remembers what it created. GitHub Actions passes the name of the storage account.
@@ -40,25 +44,45 @@ resource "azurerm_log_analytics_workspace" "main" {
   daily_quota_gb      = 0.1 # At most 3 GB per month. The first 5 GB are free.
 }
 
-resource "azurerm_container_app_environment" "main" {
-  name                       = local.name
-  resource_group_name        = data.azurerm_resource_group.main.name
-  location                   = data.azurerm_resource_group.main.location
-  logs_destination           = "log-analytics"
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
+# Without a mode, Azure creates an "express" environment, which cannot run the trainer. azurerm cannot
+# set the mode, so this uses azapi, which passes everything directly to Azure.
+resource "azapi_resource" "environment" {
+  type      = "Microsoft.App/managedEnvironments@2026-07-01"
+  name      = "${local.name}-standard"
+  parent_id = data.azurerm_resource_group.main.id
+  location  = data.azurerm_resource_group.main.location
 
-  # Without a profile, Azure creates an "express" environment, which cannot run the trainer.
-  # Consumption means that we only pay while something runs.
-  workload_profile {
-    name                  = "Consumption"
-    workload_profile_type = "Consumption"
+  body = {
+    properties = {
+      environmentMode = "WorkloadProfiles"
+      workloadProfiles = [{
+        name                = "Consumption" # We only pay while something runs.
+        workloadProfileType = "Consumption"
+      }]
+      appLogsConfiguration = {
+        destination = "log-analytics"
+        logAnalyticsConfiguration = {
+          customerId = azurerm_log_analytics_workspace.main.workspace_id
+        }
+      }
+    }
+  }
+  sensitive_body = {
+    properties = {
+      appLogsConfiguration = {
+        logAnalyticsConfiguration = {
+          sharedKey = azurerm_log_analytics_workspace.main.primary_shared_key
+        }
+      }
+    }
   }
 }
 
 resource "azurerm_container_app" "main" {
   name                         = local.name
   resource_group_name          = data.azurerm_resource_group.main.name
-  container_app_environment_id = azurerm_container_app_environment.main.id
+  container_app_environment_id = azapi_resource.environment.id
+  workload_profile_name        = "Consumption"
   revision_mode                = "Single"
 
   secret {
@@ -105,7 +129,8 @@ resource "azurerm_container_app_job" "trainer" {
   name                         = "${local.name}-trainer"
   resource_group_name          = data.azurerm_resource_group.main.name
   location                     = data.azurerm_resource_group.main.location
-  container_app_environment_id = azurerm_container_app_environment.main.id
+  container_app_environment_id = azapi_resource.environment.id
+  workload_profile_name        = "Consumption"
   replica_timeout_in_seconds   = 900
   replica_retry_limit          = 1
 
