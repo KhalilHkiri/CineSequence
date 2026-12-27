@@ -155,6 +155,26 @@ The average hides a large difference between users:
 We chose these groups after seeing the average, on validation data, so the test set has to confirm them. If
 they hold, the two models complement each other, and a ranking model could combine their candidates.
 
+## Does the transformer need the stars?
+
+In the first version, a movie with 1 star looks the same as one with 5. The second version also sees the
+stars. Everything else stayed the same, and both versions trained for 4 epochs:
+
+| Epoch | Recall@10 without stars | Recall@10 with stars | With stars better | Worse | p-value |
+|---|---|---|---|---|---|
+| 1 | 0.0453 | 0.0450 | 757 | 754 | 0.96 |
+| 2 | 0.0477 | 0.0437 | 693 | 836 | < 0.001 |
+| 3 | 0.0475 | 0.0454 | 727 | 861 | < 0.001 |
+| 4 | 0.0488 | 0.0491 | 768 | 776 | 0.86 |
+
+After epoch 4, the best one for both versions, there is no clear difference. NDCG@10 agrees: 0.0792 without
+stars and 0.0793 with them. Epochs 2 and 3 were worse with stars, so the scores depend on when we stop. We
+trained each version only once, and the sign test does not cover how much the results change from one
+training run to the next.
+
+One possible reason is that the model still practises guessing every movie the user rated next, including
+those they disliked. We keep the version without stars, because it is simpler.
+
 ## How to read the scores
 
 | Model | Recall@10 | NDCG@10 |

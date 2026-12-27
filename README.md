@@ -1,58 +1,21 @@
 # Personal Netflix
 
-A movie recommender built end to end: from simple baselines to deep learning, served in a web app.
+A movie recommender built end to end: from simple baselines to a transformer, trained on 30 million
+ratings, and compared on what users liked later. A web app serves the item kNN model and explains each
+recommendation.
 
-## Setup
+![The app recommends Fight Club because the user liked The Matrix and Inception](docs/images/app.png)
 
-Needs [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
+- **Models without recommender libraries:** item kNN, matrix factorisation and a transformer that reads
+  a user's movies in order.
+- **A fair comparison:** trained on the past, scored on what users liked later, and compared user by user
+  with significance tests.
+- **Explained decisions:** [how each model works, and why](docs/approach.md), and
+  [how we evaluate, and why](docs/evaluation.md).
 
-```
-uv sync
-uv run python -m personal_netflix.data.download
-uv run pytest
-uv run python -m personal_netflix.evaluation.evaluate
-```
+Built with Python, PyTorch, NumPy, SciPy, FastAPI, React and TypeScript.
 
-This uses the small dataset. For the results below, add `ml-32m` to the last command. That downloads
-MovieLens 32M (about 1 GB unpacked) and takes roughly 15 minutes and 4 GB of free memory.
-
-The transformer has its own command. It takes about 80 minutes on an RTX 2060 graphics card. The second
-command shows the progress at http://localhost:6006:
-
-```
-uv run python -m personal_netflix.evaluation.train_transformer
-uv run tensorboard --logdir data/logs
-```
-
-## Run the app
-
-```
-npm --prefix frontend install
-npm --prefix frontend run build
-uv run python -m personal_netflix.api
-```
-
-Open http://127.0.0.1:8000 and rate a movie you love with 4 or 5 stars. The recommendations come from
-the item kNN model, and each one says which of your movies it is based on. Your ratings stay in your
-browser.
-
-Movies have designed covers by default. For real posters and plot summaries, copy `.env.example` to
-`.env`, add a free TMDB token and look up every movie once:
-
-```
-uv run python -m personal_netflix.api.fetch_posters
-```
-
-You can stop this at any time and run it again to continue.
-
-To work on the frontend with live reload, keep the server running, start
-`npm --prefix frontend run dev` and open the address it prints.
-
-## How it works
-
-[How we recommend movies, and why](docs/approach.md) explains each model and the reasons for our choices.
-
-## Evaluation
+## Results
 
 Each model recommends 10 movies per user, and we check them against movies the user liked later.
 
@@ -77,8 +40,51 @@ The first version of the transformer does not beat it on average. But it finds a
 movies for users with more than 1,000 ratings, and guesses the very next movie more often. See
 [the comparison](docs/evaluation.md#the-transformer-against-matrix-factorisation).
 
-[How we evaluate, and why](docs/evaluation.md) explains the metrics, the data split and the known
-limitations.
+## Setup
+
+Needs [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/).
+
+```
+uv sync
+uv run python -m personal_netflix.data.download
+uv run pytest
+uv run python -m personal_netflix.evaluation.evaluate
+```
+
+This uses the small dataset. For the results above, add `ml-32m` to the last command. That downloads
+MovieLens 32M (about 1 GB unpacked) and takes roughly 15 minutes and 4 GB of free memory.
+
+The transformer has its own command. It takes about 80 minutes on an RTX 2060 graphics card. The second
+command shows the progress at http://localhost:6006:
+
+```
+uv run python -m personal_netflix.evaluation.train_transformer
+uv run tensorboard --logdir data/logs
+```
+
+## Run the app
+
+```
+npm --prefix frontend install
+npm --prefix frontend run build
+uv run python -m personal_netflix.api
+```
+
+Open http://127.0.0.1:8000 and rate a movie you love with 4 or 5 stars. The recommendations come from
+the item kNN model, trained on the small dataset, and each one says which of your movies it is based on.
+Your ratings stay in your browser.
+
+Movies have designed covers by default. For real posters and plot summaries, copy `.env.example` to
+`.env`, add a free TMDB token and look up every movie once:
+
+```
+uv run python -m personal_netflix.api.fetch_posters
+```
+
+You can stop this at any time and run it again to continue.
+
+To work on the frontend with live reload, keep the server running, start
+`npm --prefix frontend run dev` and open the address it prints.
 
 ## Roadmap
 
@@ -95,3 +101,8 @@ limitations.
 the model comparison, both for non-commercial use.
 F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context.
 ACM Transactions on Interactive Intelligent Systems 5, 4, Article 19. https://doi.org/10.1145/2827872
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). It does not cover the MovieLens data, which has its own
+terms of use. This is a personal learning project and has no connection to Netflix.
