@@ -16,7 +16,8 @@ which contains no ratings: MovieLens is downloaded on the first start.
 
 ## Continuous training
 
-The app serves item kNN, trained on `ml-latest-small`. Every hour, the trainer looks for new shared ratings:
+The app serves item kNN, trained on `ml-latest-small`. Every hour ([every
+night](deployment.md) on Azure), the trainer looks for new shared ratings:
 
 1. **Are there enough?** It needs at least 200 new or changed ratings from at least 10 visitors. Otherwise a
    single visitor could change the model.

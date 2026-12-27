@@ -9,6 +9,8 @@ flowchart LR
     github[GitHub Actions] -- image --> app
     subgraph azure [Azure Container Apps]
         app["App (0 or 1 running)"]
+    end
+    subgraph actions [GitHub Actions]
         trainer["Trainer (once a night)"]
     end
     app --> db[(PostgreSQL at Neon)]
@@ -18,7 +20,7 @@ flowchart LR
 | Part | On your own computer | On Azure |
 |---|---|---|
 | App | Always runs | Starts with the first visitor |
-| Trainer | Checks every hour | Checks every night, then stops |
+| Trainer | Checks every hour | GitHub checks every night, see [`training.yml`](../.github/workflows/training.yml) |
 | Database | PostgreSQL container | [Neon](https://neon.com), which also sleeps when unused |
 | Monitoring | Prometheus and Grafana | Metrics and logs of Azure |
 
@@ -83,13 +85,17 @@ The portal can do all of this too. The commands need the
 | Task | Command |
 |---|---|
 | See what the app does | `az containerapp logs show --name cinesequence --resource-group cinesequence --follow` |
-| Train now, if there are enough new ratings | `az containerapp job start --name cinesequence-trainer --resource-group cinesequence` |
+| Train now, if there are enough new ratings | On GitHub: **Actions > training > Run workflow** |
 | **Delete everything on Azure** | `az group delete --name cinesequence` |
 
 The database stays at Neon until you delete it there.
 
 ## What to know
 
+- **We use an express environment.** In a standard one, the first visitor waited 42 seconds. Express cannot
+  run scheduled jobs, which is why GitHub runs the trainer.
+- **GitHub switches off the nightly training** after 60 days without a commit. It can be switched on again
+  under **Actions > training**.
 - **The first visitor waits** until the app has started and downloaded MovieLens. If the MovieLens
   server is down at that moment, the app cannot start.
 - **Posters are looked up again after each start**, because the app has no permanent disk.

@@ -1,0 +1,21 @@
+# Trains the model again if visitors have shared enough new ratings. See docs/operations.md.
+name: training
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # Every night, in UTC
+  workflow_dispatch: # Or by hand, with the button "Run workflow"
+
+permissions: {}
+
+jobs:
+  train:
+    if: vars.DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: training # Two trainings at once would compare with the same old model.
+    steps:
+      # The same image as the app, so both always use the same code.
+      - run: docker run --rm --env DATABASE_URL "ghcr.io/khalilhkiri/cinesequence:$GITHUB_SHA" python -m cinesequence.training
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

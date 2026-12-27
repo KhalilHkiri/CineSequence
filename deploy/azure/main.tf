@@ -1,4 +1,4 @@
-# The app and the trainer on Azure Container Apps. Both only run when needed. See docs/deployment.md.
+# The app on Azure Container Apps. It only runs while someone uses it. See docs/deployment.md.
 
 terraform {
   required_version = ">= 1.9"
@@ -44,21 +44,18 @@ resource "azurerm_log_analytics_workspace" "main" {
   daily_quota_gb      = 0.1 # At most 3 GB per month. The first 5 GB are free.
 }
 
-# Without a mode, Azure creates an "express" environment, which cannot run the trainer. azurerm cannot
-# set the mode, so this uses azapi, which passes everything directly to Azure.
+# In a standard environment, the first visitor waited 42 seconds. Express is made for a fast start, but
+# it cannot run jobs, so GitHub Actions runs the trainer. azurerm cannot set the
+# mode, so this uses azapi, which passes everything directly to Azure.
 resource "azapi_resource" "environment" {
   type      = "Microsoft.App/managedEnvironments@2026-07-01"
-  name      = "${local.name}-standard"
+  name      = local.name
   parent_id = data.azurerm_resource_group.main.id
   location  = data.azurerm_resource_group.main.location
 
   body = {
     properties = {
-      environmentMode = "WorkloadProfiles"
-      workloadProfiles = [{
-        name                = "Consumption" # We only pay while something runs.
-        workloadProfileType = "Consumption"
-      }]
+      environmentMode = "Express"
       appLogsConfiguration = {
         destination = "log-analytics"
         logAnalyticsConfiguration = {
@@ -82,7 +79,6 @@ resource "azurerm_container_app" "main" {
   name                         = local.name
   resource_group_name          = data.azurerm_resource_group.main.name
   container_app_environment_id = azapi_resource.environment.id
-  workload_profile_name        = "Consumption"
   revision_mode                = "Single"
 
   secret {
@@ -120,40 +116,6 @@ resource "azurerm_container_app" "main" {
       env {
         name        = "TMDB_READ_ACCESS_TOKEN"
         secret_name = "tmdb-token"
-      }
-    }
-  }
-}
-
-resource "azurerm_container_app_job" "trainer" {
-  name                         = "${local.name}-trainer"
-  resource_group_name          = data.azurerm_resource_group.main.name
-  location                     = data.azurerm_resource_group.main.location
-  container_app_environment_id = azapi_resource.environment.id
-  workload_profile_name        = "Consumption"
-  replica_timeout_in_seconds   = 900
-  replica_retry_limit          = 1
-
-  schedule_trigger_config {
-    cron_expression = "0 3 * * *" # Every night at 3:00 UTC
-  }
-
-  secret {
-    name  = "database-url"
-    value = var.database_url
-  }
-
-  template {
-    container {
-      name    = "trainer"
-      image   = local.image
-      command = ["python", "-m", "cinesequence.training"]
-      cpu     = 0.5
-      memory  = "1Gi"
-
-      env {
-        name        = "DATABASE_URL"
-        secret_name = "database-url"
       }
     }
   }

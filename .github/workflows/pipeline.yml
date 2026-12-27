@@ -87,3 +87,4 @@ jobs:
           url=$(terraform output -raw url)
           curl --fail --silent --show-error --max-time 60 --retry 5 --retry-delay 5 --retry-all-errors "$url/api/health"
           echo "Running at $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=App::Running at $url"
