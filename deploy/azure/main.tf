@@ -8,13 +8,17 @@ terraform {
       version = "~> 5.0"
     }
   }
+
+  # Where Terraform remembers what it created. GitHub Actions passes the name of the storage account.
+  backend "azurerm" {
+    container_name = "tfstate"
+    key            = "cinesequence.tfstate"
+  }
 }
 
 provider "azurerm" {
   features {}
-  subscription_id                 = var.subscription_id
-  resource_provider_registrations = "none" # Student accounts may not register all of them.
-  resource_providers_to_register  = ["Microsoft.App", "Microsoft.OperationalInsights"]
+  resource_provider_registrations = "none" # The pipeline may only change our resource group.
 }
 
 locals {
@@ -22,15 +26,15 @@ locals {
   image = "ghcr.io/khalilhkiri/cinesequence:${var.image_tag}"
 }
 
-resource "azurerm_resource_group" "main" {
-  name     = local.name
-  location = var.location
+# Created by hand, together with the rights of the pipeline. Everything in it uses the same region.
+data "azurerm_resource_group" "main" {
+  name = local.name
 }
 
 resource "azurerm_log_analytics_workspace" "main" {
   name                = local.name
-  resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
+  resource_group_name = data.azurerm_resource_group.main.name
+  location            = data.azurerm_resource_group.main.location
   sku                 = "PerGB2018"
   retention_in_days   = 30
   daily_quota_gb      = 0.1 # At most 3 GB per month. The first 5 GB are free.
@@ -38,15 +42,15 @@ resource "azurerm_log_analytics_workspace" "main" {
 
 resource "azurerm_container_app_environment" "main" {
   name                       = local.name
-  resource_group_name        = azurerm_resource_group.main.name
-  location                   = azurerm_resource_group.main.location
+  resource_group_name        = data.azurerm_resource_group.main.name
+  location                   = data.azurerm_resource_group.main.location
   logs_destination           = "log-analytics"
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
 }
 
 resource "azurerm_container_app" "main" {
   name                         = local.name
-  resource_group_name          = azurerm_resource_group.main.name
+  resource_group_name          = data.azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
   revision_mode                = "Single"
 
@@ -92,8 +96,8 @@ resource "azurerm_container_app" "main" {
 
 resource "azurerm_container_app_job" "trainer" {
   name                         = "${local.name}-trainer"
-  resource_group_name          = azurerm_resource_group.main.name
-  location                     = azurerm_resource_group.main.location
+  resource_group_name          = data.azurerm_resource_group.main.name
+  location                     = data.azurerm_resource_group.main.location
   container_app_environment_id = azurerm_container_app_environment.main.id
   replica_timeout_in_seconds   = 900
   replica_retry_limit          = 1

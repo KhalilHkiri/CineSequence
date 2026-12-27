@@ -28,53 +28,63 @@ flowchart LR
 
 Azure gives every subscription [a free amount each month](https://learn.microsoft.com/azure/container-apps/billing).
 With half a processor core and 1 GB of memory, that is about **100 hours in which the app is awake**.
-Neon's free plan is enough for the database.
+Neon's free plan is enough for the database. The storage account costs a few cents.
 
 If the app never slept, for example because a bot calls it every few minutes, it would cost up to about $45
 a month. There is never more than one copy, so it cannot cost much more. Set a budget alert in the Azure portal
 under **Cost Management**, then **Budgets**. It sends an email, but does not stop anything.
 
+## How a change gets online
+
+```mermaid
+flowchart LR
+    merge[Merge to main] --> checks[Tests] --> image[Build the image] --> deploy[Update Azure]
+    deploy --> test[Is the app healthy?]
+```
+
+[`pipeline.yml`](../.github/workflows/pipeline.yml) does all of this by itself. If a test fails, nothing
+is deployed. Pull requests are only tested. To go back to an older version, revert the commit.
+
+GitHub signs in to Azure **without a stored password**: Azure trusts short-lived tokens that GitHub issues
+for this repository only. The pipeline may only change the resource group `cinesequence`.
+
 ## Once: prepare
 
-1. **Database.** Create a free project at [Neon](https://neon.com) in Frankfurt. Copy the connection string
-   with **connection pooling turned off**.
-2. **Image.** Every push to `main` builds one, see
-   [`checks.yml`](../.github/workflows/checks.yml). After the first one, open the package on GitHub and make it
-   public under **Package settings**, so that Azure can download it. It contains the code, but no data
-   or passwords.
-3. **Tools.** Install the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and
-   [Terraform](https://developer.hashicorp.com/terraform/install), then run `az login`.
-4. **Settings.** Create `deploy/azure/terraform.tfvars`, which Git ignores:
+**Database.** Create a free project at [Neon](https://neon.com) in Frankfurt.
 
-```hcl
-subscription_id = "..."         # az account show --query id --output tsv
-location        = "austriaeast" # Policy > Assignments in the Azure portal shows the allowed regions
-database_url    = "postgresql://..."
-tmdb_token      = "..."
-```
+**Azure.** In the [portal](https://portal.azure.com), with an allowed region (Policy > Assignments):
 
-Terraform also writes the passwords to `terraform.tfstate`. Git ignores that file too. Keep it: without it,
-Terraform no longer knows what it created.
+1. **Subscription > Resource providers:** register `Microsoft.App`, `Microsoft.OperationalInsights`,
+   `Microsoft.ManagedIdentity` and `Microsoft.Storage`.
+2. **Resource group:** create `cinesequence`. All other parts get its region.
+3. **Storage account:** create one with any free name, locally redundant and without anonymous access. Add a
+   private container `tfstate`. Terraform remembers there what it created, including the passwords.
+4. **Managed identity:** create the user-assigned identity `cinesequence-github`.
+5. **Its rights:** `Contributor` on the resource group and `Storage Blob Data Contributor` on the storage
+   account.
+6. **Whom it trusts:** under Federated credentials, add one for GitHub Actions with this repository and
+   the branch `main`. The subject must be
+   `repo:KhalilHkiri@89980203/CineSequence@1508625883:ref:refs/heads/main`.
 
-## Create or update it
+**GitHub.** In the settings of the repository:
 
-Wait until GitHub has built the image of your latest commit, then run this in Git Bash:
-
-```
-terraform -chdir=deploy/azure init
-terraform -chdir=deploy/azure apply -var "image_tag=$(git rev-parse origin/main)"
-```
-
-Terraform first shows what it would change, and only starts after you type `yes`. At the end, it prints the
-address of the app. To go back to an older version, use the tag of an older commit.
+1. **Secrets and variables > Actions > Secrets:** `AZURE_CLIENT_ID` (of the managed identity),
+   `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `DATABASE_URL` (Neon, with connection pooling turned off) and
+   `TMDB_TOKEN`.
+2. **Variables:** `STATE_ACCOUNT` (name of the storage account) and `DEPLOY` with the value `true`.
+3. After the first build, make the package `cinesequence` public, so that Azure can download it. It contains the
+   code, but no data or passwords.
 
 ## Look after it
+
+The portal can do all of this too. The commands need the
+[Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and `az login`.
 
 | Task | Command |
 |---|---|
 | See what the app does | `az containerapp logs show --name cinesequence --resource-group cinesequence --follow` |
 | Train now, if there are enough new ratings | `az containerapp job start --name cinesequence-trainer --resource-group cinesequence` |
-| **Delete everything on Azure** | `terraform -chdir=deploy/azure destroy` |
+| **Delete everything on Azure** | `az group delete --name cinesequence` |
 
 The database stays at Neon until you delete it there.
 
