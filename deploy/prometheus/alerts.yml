@@ -1,0 +1,36 @@
+groups:
+  - name: app
+    rules:
+      - alert: AppDown
+        expr: up{job="app"} == 0
+        for: 2m
+        annotations:
+          summary: The app does not answer.
+
+      - alert: ManyErrors
+        expr: sum(rate(app_requests_total{status=~"5.."}[5m])) / sum(rate(app_requests_total[5m])) > 0.05
+        for: 5m
+        annotations:
+          summary: More than 5% of the requests fail.
+
+      - alert: SlowRecommendations
+        expr: >
+          histogram_quantile(0.95, sum by (le)
+          (rate(app_request_duration_seconds_bucket{route="/api/recommendations"}[10m]))) > 0.5
+        for: 10m
+        annotations:
+          summary: 5% of the recommendations take longer than half a second.
+
+  - name: model
+    rules:
+      # Same numbers as RETRAIN_MIN_RATINGS and RETRAIN_MIN_VISITORS in compose.yaml.
+      - alert: TrainingOverdue
+        expr: shared_ratings_new >= 200 and shared_ratings_new_visitors >= 10
+        for: 3h
+        annotations:
+          summary: There are enough new ratings, but no training has finished for 3 hours.
+
+      - alert: ModelsRejected
+        expr: delta(models_rejected[7d]) >= 3
+        annotations:
+          summary: Three new models in a week were worse than the live one. Check the shared ratings.

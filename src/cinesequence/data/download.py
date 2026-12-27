@@ -1,4 +1,4 @@
-"""Download MovieLens and verify it. Run: uv run python -m personal_netflix.data.download [name]"""
+"""Download MovieLens and verify it. Run: uv run python -m cinesequence.data.download [name]"""
 
 import argparse
 import hashlib

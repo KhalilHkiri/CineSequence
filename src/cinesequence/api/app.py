@@ -1,5 +1,6 @@
 """The web API. It serves the item kNN model and, once built, the frontend."""
 
+import uuid
 from pathlib import Path
 from typing import Annotated
 
@@ -8,13 +9,17 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from personal_netflix.api.tmdb import TmdbClient
-from personal_netflix.data.catalogue import Catalogue
-from personal_netflix.models.item_knn import LIKED_RATING, ItemKNNRecommender
+from cinesequence.api import metrics
+from cinesequence.api.live_model import LiveModel
+from cinesequence.api.tmdb import TmdbClient
+from cinesequence.data.catalogue import Catalogue
+from cinesequence.models.item_knn import LIKED_RATING, ItemKNNRecommender
+from cinesequence.store import Store
 
 HOME_GENRES = ["Action", "Comedy", "Sci-Fi", "Drama", "Animation", "Thriller", "Romance", "Crime"]
 ROW_LENGTH = 20
 MAX_BECAUSE_ROWS = 3
+MAX_SHARED_RATINGS = 200_000  # Protects the database if someone floods it.
 
 
 class MovieOut(BaseModel):
@@ -36,6 +41,7 @@ class Row(BaseModel):
 class Home(BaseModel):
     rows: list[Row]
     has_posters: bool
+    can_share: bool
 
 
 class MovieDetails(BaseModel):
@@ -51,6 +57,10 @@ class Rating(BaseModel):
 
 class RecommendationRequest(BaseModel):
     ratings: list[Rating] = Field(max_length=2000)
+
+
+class SharedRatings(RecommendationRequest):
+    visitor_id: uuid.UUID
 
 
 class Pick(BaseModel):
@@ -70,11 +80,13 @@ class Recommendations(BaseModel):
 
 def create_app(
     catalogue: Catalogue,
-    model: ItemKNNRecommender,
+    model: ItemKNNRecommender | LiveModel,
     tmdb: TmdbClient | None = None,
     frontend: Path | None = None,
+    store: Store | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="Personal Netflix")
+    app = FastAPI(title="CineSequence")
+    metrics.measure_requests(app)
 
     def movies_out(movie_ids: list[int]) -> list[MovieOut]:
         return [MovieOut.model_validate(movie) for movie in catalogue.get_many(movie_ids)]
@@ -90,7 +102,12 @@ def create_app(
                 if movies
             ],
             has_posters=tmdb is not None,
+            can_share=store is not None,
         )
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
 
     @app.get("/api/movies")
     def search(q: Annotated[str, Query(min_length=1, max_length=100)]) -> list[MovieOut]:
@@ -134,7 +151,20 @@ def create_app(
             unseen = movies_out([movie_id for movie_id in similar if movie_id not in ratings])
             if unseen:
                 because_rows.append(BecauseRow(liked=liked_movie, movies=unseen))
+        metrics.RECOMMENDATIONS.labels("found" if picks else "empty").inc()
         return Recommendations(picks=picks, because_rows=because_rows)
+
+    @app.put("/api/shared-ratings", status_code=204)
+    def share(shared: SharedRatings) -> None:
+        """Replace the ratings a visitor shares for training. An empty list deletes them."""
+        if store is None:
+            raise HTTPException(404, "Sharing is not available")
+        ratings = {
+            item.movie_id: item.rating for item in shared.ratings if catalogue.get(item.movie_id)
+        }
+        if ratings and store.new_ratings(since=0).ratings >= MAX_SHARED_RATINGS:
+            raise HTTPException(503, "We cannot store more ratings at the moment")
+        store.share_ratings(str(shared.visitor_id), ratings)
 
     if frontend and frontend.exists():
         app.mount("/", StaticFiles(directory=frontend, html=True))

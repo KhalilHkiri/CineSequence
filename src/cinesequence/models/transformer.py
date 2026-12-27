@@ -5,7 +5,7 @@ import math
 import torch
 from torch import nn
 
-from personal_netflix.data.sequences import N_STAR_NUMBERS, PADDING
+from cinesequence.data.sequences import N_STAR_NUMBERS, PADDING
 
 
 class MovieAndPositionVectors(nn.Module):

@@ -1,6 +1,6 @@
 """Train the transformer on MovieLens 32M and validate it after every epoch.
 
-Run: uv run python -m personal_netflix.evaluation.train_transformer
+Run: uv run python -m cinesequence.evaluation.train_transformer
 Watch: uv run tensorboard --logdir data/logs
 """
 
@@ -11,11 +11,11 @@ from pathlib import Path
 
 import torch
 
-from personal_netflix.data.download import LARGE, download
-from personal_netflix.data.ratings import load_ratings
-from personal_netflix.data.split import split_by_date
-from personal_netflix.evaluation.evaluate import evaluate
-from personal_netflix.models.transformer_recommender import TransformerRecommender
+from cinesequence.data.download import LARGE, download
+from cinesequence.data.ratings import load_ratings
+from cinesequence.data.split import split_by_date
+from cinesequence.evaluation.evaluate import evaluate
+from cinesequence.models.transformer_recommender import TransformerRecommender
 
 
 def main() -> None:

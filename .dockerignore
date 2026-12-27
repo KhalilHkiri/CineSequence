@@ -1,0 +1,10 @@
+# Only list what the image needs, so that data, notes and .env can never end up in it.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__

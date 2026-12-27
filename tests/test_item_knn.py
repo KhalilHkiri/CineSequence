@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from personal_netflix.models.item_knn import (
+from cinesequence.models.item_knn import (
     ItemKNNRecommender,
     cosine_similarity,
     keep_top_neighbours,

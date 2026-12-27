@@ -1,13 +1,20 @@
+import os
+import time
+
 import httpx
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from prometheus_client import REGISTRY
 
-from personal_netflix.api.app import create_app
-from personal_netflix.api.fetch_posters import fetch_all
-from personal_netflix.api.tmdb import TmdbClient
-from personal_netflix.data.catalogue import Catalogue, parse_title
-from personal_netflix.models.item_knn import ItemKNNRecommender
+from cinesequence.api.app import create_app
+from cinesequence.api.fetch_posters import fetch_all
+from cinesequence.api.live_model import LiveModel
+from cinesequence.api.tmdb import MAX_AGE, TmdbClient
+from cinesequence.data.catalogue import Catalogue, parse_title
+from cinesequence.models.item_knn import ItemKNNRecommender
+from cinesequence.models.sparse_item_knn import SparseItemKNNRecommender
+from cinesequence.store import Store
 
 LIKES = {1: [10, 20, 30], 2: [10, 20, 30], 3: [40, 50], 4: [40, 50]}
 
@@ -26,9 +33,11 @@ def make_client():
         }
     )
     links = pd.DataFrame({"movieId": [10, 20], "tmdbId": [603.0, None]})
-    model = ItemKNNRecommender().fit(ratings)
+    simple = ItemKNNRecommender().fit(ratings)
     catalogue = Catalogue(movies, ratings, links)
-    return lambda tmdb=None: TestClient(create_app(catalogue, model, tmdb))
+    return lambda tmdb=None, model=simple, store=None: TestClient(
+        create_app(catalogue, model, tmdb, store=store)
+    )
 
 
 def recommend(client: TestClient, *ratings: tuple[int, float]):
@@ -116,3 +125,72 @@ def test_fetch_all_counts_results_and_retries_only_failures(tmp_path):
     answers[3] = httpx.Response(200, json={"poster_path": "/3.jpg"})
     assert fetch_all(tmdb, [1, 2, 3]) == (2, 1, 0)
     assert requested == [3]
+
+
+VISITOR = "6b1e4a3c-58a4-4c5e-9f0b-1f0f3d1c2b3a"
+
+
+@pytest.fixture
+def store(tmp_path):
+    return Store(f"sqlite:///{tmp_path / 'test.db'}")
+
+
+def share(client: TestClient, visitor: str, *ratings: tuple[int, float]):
+    listed = [{"movie_id": movie, "rating": rating} for movie, rating in ratings]
+    return client.put("/api/shared-ratings", json={"visitor_id": visitor, "ratings": listed})
+
+
+def test_shared_ratings_are_stored_and_can_be_deleted(make_client, store):
+    client = make_client(store=store)
+    assert client.get("/api/home").json()["can_share"]
+    assert share(client, VISITOR, (10, 5), (999, 4)).status_code == 204  # 999 does not exist
+    assert store.shared_ratings()["movieId"].tolist() == [10]
+    assert share(client, VISITOR).status_code == 204
+    assert store.shared_ratings().empty
+
+
+def test_sharing_checks_the_input_and_needs_a_database(make_client, store):
+    assert share(make_client(store=store), "Lina", (10, 5)).status_code == 422
+    client = make_client()
+    assert not client.get("/api/home").json()["can_share"]
+    assert share(client, VISITOR, (10, 5)).status_code == 404
+
+
+def test_switches_to_a_new_model_without_a_restart(make_client, store):
+    def train(movies: list[int]) -> bytes:
+        rows = [(user, movie, 5.0) for user in range(3) for movie in movies]
+        ratings = pd.DataFrame(rows, columns=["userId", "movieId", "rating"])
+        return SparseItemKNNRecommender().fit(ratings).to_bytes()
+
+    store.add_model(train([10, 20]), data_until=0)
+    model = LiveModel(store)
+    client = make_client(model=model)
+    assert recommend(client, (10, 5)).json()["picks"][0]["movie"]["id"] == 20
+    store.add_model(train([10, 40]), data_until=0)
+    model.refresh()
+    assert recommend(client, (10, 5)).json()["picks"][0]["movie"]["id"] == 40
+
+
+def test_requests_are_counted_by_pattern(make_client):
+    def count(route: str, status: str) -> float:
+        labels = {"method": "GET", "route": route, "status": status}
+        return REGISTRY.get_sample_value("app_requests_total", labels) or 0
+
+    client = make_client()
+    before = count("/api/movies/{movie_id}", "200"), count("/api/movies/{movie_id}", "404")
+    client.get("/api/movies/10")
+    client.get("/api/movies/20")
+    client.get("/api/movies/999")
+    after = count("/api/movies/{movie_id}", "200"), count("/api/movies/{movie_id}", "404")
+    assert (after[0] - before[0], after[1] - before[1]) == (2, 1)
+
+
+def test_old_tmdb_answers_are_looked_up_again(tmp_path):
+    answer = httpx.Response(200, json={"poster_path": "/new.jpg"})
+    tmdb = TmdbClient("token", tmp_path, httpx.MockTransport(lambda _: answer))
+    file = tmp_path / "603.json"
+    file.write_text('{"poster_path": "/old.jpg", "overview": null}')
+    assert tmdb.extras(603).poster_path == "/old.jpg"
+    long_ago = time.time() - MAX_AGE - 1
+    os.utime(file, (long_ago, long_ago))
+    assert tmdb.extras(603).poster_path == "/new.jpg"

@@ -1,12 +1,14 @@
 """Item kNN for large datasets. Same method as item_knn.py, without the full similarity table."""
 
+import io
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from personal_netflix.models.item_knn import LIKED_RATING, shrink
+from cinesequence.models.item_knn import LIKED_RATING, Recommendation, shrink
 
 
 class SparseItemKNNRecommender:
@@ -45,11 +47,71 @@ class SparseItemKNNRecommender:
         rated = slice(self._ratings.indptr[row], self._ratings.indptr[row + 1])
         seen, ratings = self._ratings.indices[rated], self._ratings.data[rated]
 
+        return [recommendation.movie_id for recommendation in self._rank(seen, ratings, k)]
+
+    def recommend_for_ratings(self, ratings: Mapping[int, float], k: int) -> list[Recommendation]:
+        """Recommend to someone who was not in the training data. Unknown movies are ignored."""
+        known = {movie: rating for movie, rating in ratings.items() if self._knows(movie)}
+        seen = np.searchsorted(self._movie_ids, np.array(sorted(known), dtype=np.int64))
+        return self._rank(seen, np.array([known[movie] for movie in sorted(known)]), k)
+
+    def similar_movies(self, movie_id: int, k: int) -> list[int]:
+        """Return up to k neighbours of a movie, most similar first."""
+        if not self._knows(movie_id):
+            return []
+        column = np.searchsorted(self._movie_ids, movie_id)
+        return self._movie_ids[self._best(self._neighbours[[column]].toarray()[0], k)].tolist()
+
+    def to_bytes(self) -> bytes:
+        """Return what is needed to recommend to visitors, without anyone's ratings."""
+        file = io.BytesIO()
+        table = self._neighbours
+        np.savez_compressed(
+            file,
+            movie_ids=self._movie_ids,
+            data=table.data,
+            indices=table.indices,
+            indptr=table.indptr,
+        )
+        return file.getvalue()
+
+    @classmethod
+    def from_bytes(cls, artifact: bytes) -> "SparseItemKNNRecommender":
+        """Restore a model for recommend_for_ratings and similar_movies."""
+        with np.load(io.BytesIO(artifact), allow_pickle=False) as saved:
+            model = cls()
+            model._movie_ids = saved["movie_ids"]
+            size = len(model._movie_ids)
+            model._neighbours = sparse.csr_matrix(
+                (saved["data"], saved["indices"], saved["indptr"]), shape=(size, size)
+            )
+        return model
+
+    def _knows(self, movie_id: int) -> bool:
+        column = np.searchsorted(self._movie_ids, movie_id)
+        return column < len(self._movie_ids) and self._movie_ids[column] == movie_id
+
+    def _rank(self, seen: np.ndarray, ratings: np.ndarray, k: int) -> list[Recommendation]:
         liked = seen[ratings >= LIKED_RATING]
-        scores = np.asarray(self._neighbours[liked].sum(axis=0)).ravel()
-        scores[seen] = 0
+        contributions = self._neighbours[liked]
+        scores = np.asarray(contributions.sum(axis=0)).ravel()
+        scores[seen] = 0  # Skip movies the user has already rated.
+        best = self._best(scores, k)
+
+        shares = contributions[:, best].toarray()
+        recommendations = []
+        for i, column in enumerate(best):
+            strongest = np.argsort(-shares[:, i], kind="stable")[:2]
+            because = liked[strongest[shares[strongest, i] > 0]]
+            recommendations.append(
+                Recommendation(int(self._movie_ids[column]), self._movie_ids[because].tolist())
+            )
+        return recommendations
+
+    def _best(self, scores: np.ndarray, k: int) -> np.ndarray:
+        """Return the columns of the k highest scores above 0."""
         best_first = np.argsort(-scores, kind="stable")[:k]
-        return self._movie_ids[best_first[scores[best_first] > 0]].tolist()
+        return best_first[scores[best_first] > 0]
 
     def _find_neighbours(self) -> sparse.csr_matrix:
         by_movie = self._ratings.T.tocsr()

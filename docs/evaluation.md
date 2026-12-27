@@ -8,8 +8,8 @@ will like and puts the best ones first. We measure this with two metrics:
 | Recall@10 | How many of the movies the user liked did we find? |
 | NDCG@10 | Did we also put them near the top? |
 
-The code is in [`metrics.py`](../src/personal_netflix/evaluation/metrics.py) and
-[`evaluate.py`](../src/personal_netflix/evaluation/evaluate.py).
+The code is in [`metrics.py`](../src/cinesequence/evaluation/metrics.py) and
+[`evaluate.py`](../src/cinesequence/evaluation/evaluate.py).
 
 ## The setup
 
@@ -223,7 +223,7 @@ would happen by chance 48% and 15% of the time. That is too often to call 2,000 
 prove that they are equal, because 561 users are too few to detect a small difference.
 
 We keep 20, the simpler model. To reproduce the tables, run
-`uv run python -m personal_netflix.evaluation.tune_knn`.
+`uv run python -m cinesequence.evaluation.tune_knn`.
 
 ## Known limitations
 

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from personal_netflix.models.matrix_factorisation import (
+from cinesequence.models.matrix_factorisation import (
     MatrixFactorisationRecommender,
     solve_vector,
 )

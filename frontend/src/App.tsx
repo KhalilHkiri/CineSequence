@@ -6,7 +6,15 @@ import { MovieRow } from "./components/MovieRow";
 import { Poster } from "./components/Poster";
 import { StarRating } from "./components/StarRating";
 import { AppContext, useApp } from "./context";
-import { useDebounced, useLoad, useRatings, type RatedMovie } from "./hooks";
+import {
+  toRequest,
+  useDebounced,
+  useLoad,
+  useRatings,
+  useSharing,
+  type RatedMovie,
+} from "./hooks";
+import tmdbLogo from "./tmdb.svg";
 
 const LIKED_RATING = 4;
 const NO_RECOMMENDATIONS: Recommendations = { picks: [], because_rows: [] };
@@ -27,16 +35,15 @@ export function App() {
     (signal: AbortSignal) =>
       ratings.length === 0
         ? Promise.resolve(NO_RECOMMENDATIONS)
-        : api.recommend(
-            ratings.map(({ movie, rating }) => ({ movie_id: movie.id, rating })),
-            signal,
-          ),
+        : api.recommend(toRequest(ratings), signal),
     [ratings],
   );
   const recommendations = useLoad(loadRecommendations);
   const picks = recommendations.data?.picks ?? [];
 
   const hasPosters = home.data?.has_posters ?? false;
+  const canShare = home.data?.can_share ?? false;
+  const sharing = useSharing(ratings, canShare);
   const context = useMemo(() => {
     const byId = new Map(ratings.map(({ movie, rating }) => [movie.id, rating]));
     return {
@@ -57,7 +64,12 @@ export function App() {
   if (query.trim()) {
     page = <SearchPage query={query.trim()} />;
   } else if (view === "ratings") {
-    page = <RatingsPage ratings={ratings} onClear={clear} onBrowse={() => goTo("home")} />;
+    page = (
+      <>
+        <RatingsPage ratings={ratings} onClear={clear} onBrowse={() => goTo("home")} />
+        {canShare && <Sharing {...sharing} />}
+      </>
+    );
   } else if (home.failed) {
     page = (
       <Notice title="The movies could not be loaded" action="Try again" onAction={home.retry}>
@@ -106,7 +118,7 @@ export function App() {
     <AppContext value={context}>
       <header className="top">
         <button className="brand" onClick={() => goTo("home")}>
-          Personal Netflix
+          CineSequence
         </button>
         <nav aria-label="Main">
           <button
@@ -136,11 +148,13 @@ export function App() {
       <footer>
         <p>
           Recommendations by an item kNN model trained on{" "}
-          <a href="https://grouplens.org/datasets/movielens/latest/">MovieLens</a>. Your ratings stay
-          in this browser.
+          <a href="https://grouplens.org/datasets/movielens/latest/">MovieLens</a>
+          {canShare && " and ratings shared by visitors"}. Your ratings are kept in this browser
+          {canShare && ", unless you choose to share them under My ratings"}.
         </p>
         {hasPosters && (
-          <p>
+          <p className="credits">
+            <img src={tmdbLogo} alt="TMDB" />
             This product uses the <a href="https://www.themoviedb.org">TMDB</a> API but is not
             endorsed or certified by TMDB.
           </p>
@@ -245,6 +259,24 @@ function RatingsPage({ ratings, onClear, onBrowse }: RatingsPageProps) {
         </button>
       </div>
       <Grid movies={ratings.map(({ movie }) => movie)} />
+    </section>
+  );
+}
+
+function Sharing({ sharing, failed, toggle }: ReturnType<typeof useSharing>) {
+  return (
+    <section className="page sharing" aria-labelledby="sharing-title">
+      <h2 id="sharing-title">Help improve the recommendations</h2>
+      <label>
+        <input type="checkbox" checked={sharing} onChange={() => void toggle()} />
+        Share my ratings to train the model
+      </label>
+      <p>
+        We then store your ratings with a random number, without your name or address. When you turn
+        this off, we delete them. Models that were already trained keep what they learned until the
+        next training.
+      </p>
+      {failed && <p role="alert">That did not work. Please try again.</p>}
     </section>
   );
 }

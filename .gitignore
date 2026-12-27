@@ -3,7 +3,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .idea/
-# Downloaded by personal_netflix.data.download, so there is no need to commit it
+# Downloaded by cinesequence.data.download, so there is no need to commit it
 /data/
 /artifacts/
 .env
@@ -12,3 +12,7 @@ __pycache__/
 # Frontend
 node_modules/
 /frontend/dist/
+# What Terraform knows about our Azure account, including passwords
+.terraform/
+*.tfstate*
+*.tfvars

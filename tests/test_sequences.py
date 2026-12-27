@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from personal_netflix.data.sequences import (
+from cinesequence.data.sequences import (
     PADDING,
     cut_into_pieces,
     input_and_target,

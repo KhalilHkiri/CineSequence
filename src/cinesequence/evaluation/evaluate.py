@@ -1,4 +1,4 @@
-"""Compare the models. Run: uv run python -m personal_netflix.evaluation.evaluate [dataset]"""
+"""Compare the models. Run: uv run python -m cinesequence.evaluation.evaluate [dataset]"""
 
 import argparse
 import time
@@ -6,15 +6,15 @@ from typing import Protocol
 
 import pandas as pd
 
-from personal_netflix.data.download import LARGE, SMALL, download
-from personal_netflix.data.ratings import load_ratings
-from personal_netflix.data.split import split_by_date, split_by_user_time
-from personal_netflix.evaluation.metrics import ndcg_at_k, recall_at_k
-from personal_netflix.models.item_knn import ItemKNNRecommender
-from personal_netflix.models.matrix_factorisation import MatrixFactorisationRecommender
-from personal_netflix.models.popularity import PopularityRecommender
-from personal_netflix.models.sparse_item_knn import SparseItemKNNRecommender
-from personal_netflix.models.sparse_matrix_factorisation import (
+from cinesequence.data.download import LARGE, SMALL, download
+from cinesequence.data.ratings import load_ratings
+from cinesequence.data.split import split_by_date, split_by_user_time
+from cinesequence.evaluation.metrics import ndcg_at_k, recall_at_k
+from cinesequence.models.item_knn import ItemKNNRecommender
+from cinesequence.models.matrix_factorisation import MatrixFactorisationRecommender
+from cinesequence.models.popularity import PopularityRecommender
+from cinesequence.models.sparse_item_knn import SparseItemKNNRecommender
+from cinesequence.models.sparse_matrix_factorisation import (
     SparseMatrixFactorisationRecommender,
 )
 

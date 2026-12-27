@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from personal_netflix.models.matrix_factorisation import MatrixFactorisationRecommender
-from personal_netflix.models.sparse_matrix_factorisation import (
+from cinesequence.models.matrix_factorisation import MatrixFactorisationRecommender
+from cinesequence.models.sparse_matrix_factorisation import (
     SparseMatrixFactorisationRecommender,
 )
 

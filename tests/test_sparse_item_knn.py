@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from personal_netflix.models.item_knn import ItemKNNRecommender
-from personal_netflix.models.sparse_item_knn import SparseItemKNNRecommender
+from cinesequence.models.item_knn import ItemKNNRecommender
+from cinesequence.models.sparse_item_knn import SparseItemKNNRecommender
 
 
 @pytest.fixture
@@ -34,3 +34,15 @@ def test_gives_the_same_recommendations_as_the_simple_version(ratings):
 def test_recommends_nothing_to_unknown_users(ratings):
     model = SparseItemKNNRecommender().fit(ratings)
     assert [model.recommend(user_id, 3) for user_id in (0, 6, 10_000)] == [[], [], []]
+
+
+def test_recommends_to_new_visitors_like_the_simple_version(ratings):
+    simple = ItemKNNRecommender(5).fit(ratings)
+    scalable = SparseItemKNNRecommender(5, block_size=7).fit(ratings)
+    restored = SparseItemKNNRecommender.from_bytes(scalable.to_bytes())
+    for visitor in ({2: 5.0, 9: 4.0, 16: 1.0, 9999: 5.0}, {2: 1.0}, {9999: 5.0}, {}):
+        expected = simple.recommend_for_ratings(visitor, 10)
+        assert scalable.recommend_for_ratings(visitor, 10) == expected
+        assert restored.recommend_for_ratings(visitor, 10) == expected
+    for movie_id in (2, 9, 9999):
+        assert restored.similar_movies(movie_id, 5) == simple.similar_movies(movie_id, 5)

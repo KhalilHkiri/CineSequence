@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from personal_netflix.data.sequences import PADDING
-from personal_netflix.models.transformer import (
+from cinesequence.data.sequences import PADDING
+from cinesequence.models.transformer import (
     Block,
     MovieAndPositionVectors,
     NextMovieTransformer,

@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from personal_netflix.evaluation.metrics import ndcg_at_k, recall_at_k
+from cinesequence.evaluation.metrics import ndcg_at_k, recall_at_k
 
 
 def test_recall_is_the_share_of_relevant_movies_found():

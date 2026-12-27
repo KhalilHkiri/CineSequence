@@ -1,14 +1,14 @@
-"""Compare numbers of neighbours. Run: uv run python -m personal_netflix.evaluation.tune_knn"""
+"""Compare numbers of neighbours. Run: uv run python -m cinesequence.evaluation.tune_knn"""
 
 from math import comb
 from typing import NamedTuple
 
 import pandas as pd
 
-from personal_netflix.data.download import download
-from personal_netflix.data.split import split_by_user_time
-from personal_netflix.evaluation.evaluate import evaluate
-from personal_netflix.models.item_knn import ItemKNNRecommender
+from cinesequence.data.download import download
+from cinesequence.data.split import split_by_user_time
+from cinesequence.evaluation.evaluate import evaluate
+from cinesequence.models.item_knn import ItemKNNRecommender
 
 # The gaps grow because one extra neighbour matters less the more there are. 7534 means all.
 NEIGHBOURS = [1, 2, 5, 10, 20, 50, 100, 500, 2000, 7534]

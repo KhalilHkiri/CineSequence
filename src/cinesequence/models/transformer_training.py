@@ -4,8 +4,8 @@ from collections.abc import Callable
 
 import torch
 
-from personal_netflix.data.sequences import PADDING
-from personal_netflix.models.transformer import NextMovieTransformer
+from cinesequence.data.sequences import PADDING
+from cinesequence.models.transformer import NextMovieTransformer
 
 
 def next_movie_loss(

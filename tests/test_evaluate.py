@@ -1,8 +1,8 @@
 import pandas as pd
 import pytest
 
-from personal_netflix.evaluation.evaluate import evaluate
-from personal_netflix.evaluation.tune_knn import compare_users
+from cinesequence.evaluation.evaluate import evaluate
+from cinesequence.evaluation.tune_knn import compare_users
 
 
 class AlwaysTheSame:

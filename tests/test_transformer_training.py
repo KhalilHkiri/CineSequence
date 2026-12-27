@@ -4,9 +4,9 @@ import math
 import pytest
 import torch
 
-from personal_netflix.models import transformer_training
-from personal_netflix.models.transformer import NextMovieTransformer
-from personal_netflix.models.transformer_training import next_movie_loss, train_one_epoch
+from cinesequence.models import transformer_training
+from cinesequence.models.transformer import NextMovieTransformer
+from cinesequence.models.transformer_training import next_movie_loss, train_one_epoch
 
 
 @pytest.fixture

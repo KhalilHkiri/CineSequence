@@ -33,7 +33,7 @@ nearly the same list. This is the baseline that every other model has to beat.
 
 ## Item kNN
 
-*Code: [`item_knn.py`](../src/personal_netflix/models/item_knn.py)*
+*Code: [`item_knn.py`](../src/cinesequence/models/item_knn.py)*
 
 Each movie is a point whose coordinates are the ratings of all users.
 
@@ -60,13 +60,13 @@ Each movie is a point whose coordinates are the ratings of all users.
 - Ratings below 4 only hide a movie. They do not push similar movies down.
 - Someone who has not liked any movie yet gets no recommendations.
 - The simple version stores the similarities of all pairs of movies, which does not fit in memory for a
-  large dataset. [`sparse_item_knn.py`](../src/personal_netflix/models/sparse_item_knn.py) gives the same
+  large dataset. [`sparse_item_knn.py`](../src/cinesequence/models/sparse_item_knn.py) gives the same
   results and stores only the neighbours it keeps.
 
 ## Matrix factorisation
 
-*Code: [`matrix_factorisation.py`](../src/personal_netflix/models/matrix_factorisation.py), and
-[`sparse_matrix_factorisation.py`](../src/personal_netflix/models/sparse_matrix_factorisation.py) for
+*Code: [`matrix_factorisation.py`](../src/cinesequence/models/matrix_factorisation.py), and
+[`sparse_matrix_factorisation.py`](../src/cinesequence/models/sparse_matrix_factorisation.py) for
 large data*
 
 Item kNN describes a movie by 610 ratings, most of them missing. Matrix factorisation describes it by
@@ -174,9 +174,9 @@ On MovieLens 32M, this version is [our best model so far](evaluation.md#results-
 
 ## Transformer
 
-*Code: [`transformer.py`](../src/personal_netflix/models/transformer.py),
-[`transformer_training.py`](../src/personal_netflix/models/transformer_training.py) and
-[`transformer_recommender.py`](../src/personal_netflix/models/transformer_recommender.py)*
+*Code: [`transformer.py`](../src/cinesequence/models/transformer.py),
+[`transformer_training.py`](../src/cinesequence/models/transformer_training.py) and
+[`transformer_recommender.py`](../src/cinesequence/models/transformer_recommender.py)*
 
 The models above see which movies a user rated, but not in which order. A transformer reads them in order
 and guesses the next one, much like a language model guesses the next word. We follow SASRec (Kang and

@@ -1,8 +1,8 @@
 import pandas as pd
 import pytest
 
-from personal_netflix.data.split import split_by_date, split_by_user_time
-from personal_netflix.models.popularity import PopularityRecommender
+from cinesequence.data.split import split_by_date, split_by_user_time
+from cinesequence.models.popularity import PopularityRecommender
 
 
 @pytest.fixture

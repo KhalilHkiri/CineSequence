@@ -9,14 +9,14 @@ import pandas as pd
 import torch
 from torch.utils.tensorboard import SummaryWriter
 
-from personal_netflix.data.sequences import (
+from cinesequence.data.sequences import (
     PADDING,
     fit_to_length,
     training_examples,
     user_histories,
 )
-from personal_netflix.models.transformer import NextMovieTransformer
-from personal_netflix.models.transformer_training import train_one_epoch
+from cinesequence.models.transformer import NextMovieTransformer
+from cinesequence.models.transformer_training import train_one_epoch
 
 LOG_EVERY = 50  # Steps. The loss of a single step jumps around, so we log averages.
 

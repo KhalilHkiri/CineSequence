@@ -1,4 +1,4 @@
-"""Look up the poster of every movie. Run: uv run python -m personal_netflix.api.fetch_posters"""
+"""Look up the poster of every movie. Run: uv run python -m cinesequence.api.fetch_posters"""
 
 import os
 import sys
@@ -9,8 +9,8 @@ import httpx
 import pandas as pd
 from dotenv import load_dotenv
 
-from personal_netflix.api.tmdb import TmdbClient
-from personal_netflix.data.download import DATA_DIR, download
+from cinesequence.api.tmdb import TmdbClient
+from cinesequence.data.download import DATA_DIR, download
 
 WORKERS = 4  # Stays within TMDB's limit of roughly 40 requests per second.
 

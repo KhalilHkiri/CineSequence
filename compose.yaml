@@ -1,0 +1,76 @@
+# The whole system on one computer. Run: docker compose up --build --detach
+name: cinesequence
+
+x-app: &app
+  image: cinesequence
+  build: .
+  restart: unless-stopped
+  environment: &environment
+    DATABASE_URL: postgresql+psycopg://app:${POSTGRES_PASSWORD:-only-for-local-use}@db/app
+    TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
+    RETRAIN_MIN_RATINGS: ${RETRAIN_MIN_RATINGS:-200}
+    RETRAIN_MIN_VISITORS: ${RETRAIN_MIN_VISITORS:-10}
+  volumes:
+    - data:/app/data
+
+services:
+  app:
+    <<: *app
+    # The numbers for Prometheus are on port 9000, which only the other containers can reach.
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: 768m
+    depends_on:
+      db: { condition: service_healthy }
+
+  trainer:
+    <<: *app
+    command: ["python", "-m", "cinesequence.training", "--every", "${RETRAIN_EVERY_MINUTES:-60}"]
+    healthcheck: { disable: true }
+    mem_limit: 1g
+    depends_on:
+      app: { condition: service_healthy } # The app trains the first model.
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-only-for-local-use}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app"]
+      interval: 5s
+      start_period: 30s
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./deploy/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-only-for-local-use}
+      GF_AUTH_ANONYMOUS_ENABLED: "true" # Everyone who reaches it may look, but not change.
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/dashboards/app.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/dashboards:ro
+      - grafana:/var/lib/grafana
+
+volumes:
+  data:
+  db:
+  prometheus:
+  grafana:

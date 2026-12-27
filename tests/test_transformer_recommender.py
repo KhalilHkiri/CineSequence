@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
-from personal_netflix.models.transformer_recommender import TransformerRecommender
+from cinesequence.models.transformer_recommender import TransformerRecommender
 
 
 @pytest.fixture(scope="module")
