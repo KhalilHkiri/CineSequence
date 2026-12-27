@@ -37,6 +37,7 @@ class TransformerRecommender:
         batch_size: How many pieces of history to use for each training step.
         learning_rate: How far each step changes the model.
         seed: Makes the training start with the same random numbers every time.
+        use_stars: Whether the model sees how many stars each movie in the history got.
     """
 
     def __init__(
@@ -48,6 +49,7 @@ class TransformerRecommender:
         batch_size: int = 64,
         learning_rate: float = 0.001,
         seed: int = 0,
+        use_stars: bool = False,
     ) -> None:
         self.length = length
         self.size = size
@@ -56,6 +58,7 @@ class TransformerRecommender:
         self.batch_size = batch_size
         self.learning_rate = learning_rate
         self.seed = seed
+        self.use_stars = use_stars
 
     def fit(
         self,
@@ -66,7 +69,7 @@ class TransformerRecommender:
         """Train on the ratings.
 
         Args:
-            train: One row per rating, with userId, movieId and timestamp.
+            train: One row per rating, with userId, movieId, rating and timestamp.
             log_dir: Where to write the progress for TensorBoard. Nothing is written without it.
             after_epoch: Called with the number of each finished epoch. Returns numbers to log.
         """
@@ -76,6 +79,7 @@ class TransformerRecommender:
         self._histories = user_histories(train, self._movie_ids)
         inputs = torch.from_numpy(examples.inputs).long()
         targets = torch.from_numpy(examples.targets).long()
+        stars = torch.from_numpy(examples.stars) if self.use_stars else None
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
         if device == "cuda":
@@ -101,7 +105,7 @@ class TransformerRecommender:
 
         for number in range(1, self.n_epochs + 1):
             loss = train_one_epoch(
-                self.model, optimiser, inputs, targets, self.batch_size, after_step
+                self.model, optimiser, inputs, targets, self.batch_size, after_step, stars
             )
             results = after_epoch(number) if after_epoch is not None else {}
             if log is not None:
@@ -118,11 +122,14 @@ class TransformerRecommender:
         if history is None:
             return []
         device = next(self.model.parameters()).device
-        latest = torch.from_numpy(fit_to_length(history, self.length)).long().to(device)
+        movies, stars = (
+            torch.from_numpy(fit_to_length(numbers, self.length))[None].to(device)
+            for numbers in history
+        )
         # The last position has seen the whole history, so only its scores matter.
-        scores = self.model.scores(self.model(latest[None])[0, -1])
-        scores[torch.from_numpy(history).long().to(device)] = -torch.inf
+        scores = self.model.scores(self.model(movies, stars if self.use_stars else None)[0, -1])
+        scores[torch.from_numpy(history.movies).long().to(device)] = -torch.inf
         scores[PADDING] = -torch.inf
-        n_unseen = len(self._movie_ids) - len(np.unique(history))
+        n_unseen = len(self._movie_ids) - len(np.unique(history.movies))
         best = scores.topk(min(k, n_unseen)).indices.cpu().numpy()
         return self._movie_ids[best - 1].tolist()

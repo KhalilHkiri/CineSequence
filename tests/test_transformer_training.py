@@ -58,7 +58,7 @@ def test_one_epoch_uses_every_piece_once_in_a_new_order(model, monkeypatch):
     inputs = torch.arange(10)[:, None].repeat(1, 4)  # Piece i contains only the number i
     seen = []
 
-    def remember(model, batch, targets):
+    def remember(model, batch, targets, stars=None):
         assert torch.equal(batch, targets)  # Inputs and targets must stay together
         seen.append(batch[:, 0].tolist())
         return next_movie_loss(model, batch, targets)
@@ -95,3 +95,39 @@ def test_old_gradients_are_cleared(model, pieces):
 def test_training_works_on_the_graphics_card(model, pieces):
     model = model.cuda()
     train_one_epoch(model, torch.optim.Adam(model.parameters()), *pieces, batch_size=4)
+
+
+def test_loss_uses_the_stars(model):
+    inputs, targets = torch.tensor([[0, 3, 4, 5]]), torch.tensor([[0, 4, 5, 6]])
+    stars = torch.tensor([[0, 10, 1, 6]])
+    real = torch.tensor([1, 2, 3])
+    scores = model.scores(model(inputs, stars)[0, real])
+    expected = torch.nn.functional.cross_entropy(scores, targets[0, real])
+    torch.testing.assert_close(next_movie_loss(model, inputs, targets, stars=stars), expected)
+    without_stars = next_movie_loss(model, inputs, targets)
+    assert not torch.allclose(without_stars, expected)
+
+
+def test_every_piece_is_trained_with_its_own_stars(model, monkeypatch):
+    # The stars repeat the movie numbers, so a mix-up would show.
+    inputs = torch.arange(1, 9).reshape(8, 1).repeat(1, model.vectors.length)
+    seen = []
+
+    def watch(movies, stars=None):
+        seen.append((movies.clone(), stars.clone()))
+        return original(movies, stars)
+
+    original = model.forward
+    monkeypatch.setattr(model, "forward", watch)
+    optimiser = torch.optim.SGD(model.parameters(), lr=0)
+    train_one_epoch(model, optimiser, inputs, inputs.clone(), batch_size=3, stars=inputs.clone())
+    assert len(seen) == 3
+    for movies, stars in seen:
+        torch.testing.assert_close(movies, stars)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a graphics card")
+def test_training_with_stars_works_on_the_graphics_card(model, pieces):
+    model.cuda()
+    stars = (pieces[0] != 0).long() * 10
+    train_one_epoch(model, torch.optim.Adam(model.parameters()), *pieces, batch_size=4, stars=stars)

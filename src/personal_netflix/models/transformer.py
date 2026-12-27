@@ -5,11 +5,11 @@ import math
 import torch
 from torch import nn
 
-from personal_netflix.data.sequences import PADDING
+from personal_netflix.data.sequences import N_STAR_NUMBERS, PADDING
 
 
 class MovieAndPositionVectors(nn.Module):
-    """Turn movie numbers into vectors that also say where in the history each movie is.
+    """Turn movies into vectors that also say when they came and how many stars they got.
 
     Args:
         n_movies: The number of real movies. They are numbered from 1 to n_movies; 0 is padding.
@@ -22,22 +22,29 @@ class MovieAndPositionVectors(nn.Module):
         self.movie_vectors = nn.Embedding(n_movies + 1, size, padding_idx=0)
         nn.init.normal_(self.movie_vectors.weight, mean=0, std=0.02)
         self.movie_vectors.weight.data[PADDING] = 0
+        self.star_vectors = nn.Embedding(N_STAR_NUMBERS + 1, size, padding_idx=0)
+        nn.init.normal_(self.star_vectors.weight, mean=0, std=0.02)
+        self.star_vectors.weight.data[PADDING] = 0
         self.position_vectors = nn.Embedding(length, size)
         nn.init.normal_(self.position_vectors.weight, mean=0, std=0.02)
         self.length = length
 
-    def forward(self, movies: torch.Tensor) -> torch.Tensor:
-        """Return one vector per movie: its movie vector plus the vector of its position.
+    def forward(self, movies: torch.Tensor, stars: torch.Tensor | None = None) -> torch.Tensor:
+        """Return one vector per movie: the sum of its movie, position and star vectors.
 
         Args:
             movies: Movie numbers, with shape (users, length).
+            stars: Star numbers, with shape (users, length). Without them, no star vector is added.
 
         Returns:
             Vectors, with shape (users, length, size).
         """
         positions = self.position_vectors(torch.arange(self.length, device=movies.device))
 
-        return self.movie_vectors(movies) + positions
+        vectors = self.movie_vectors(movies) + positions
+        if stars is None:
+            return vectors
+        return vectors + self.star_vectors(stars)
 
 
 def visible_positions(movies: torch.Tensor) -> torch.Tensor:
@@ -159,16 +166,17 @@ class NextMovieTransformer(nn.Module):
         self.blocks = nn.ModuleList([Block(size) for _ in range(n_blocks)])
         self.final_norm = nn.LayerNorm(size)
 
-    def forward(self, movies: torch.Tensor) -> torch.Tensor:
+    def forward(self, movies: torch.Tensor, stars: torch.Tensor | None = None) -> torch.Tensor:
         """Return, for every position, a vector that describes the history up to there.
 
         Args:
             movies: Movie numbers, with shape (users, length).
+            stars: Star numbers, with shape (users, length). Optional.
 
         Returns:
             Vectors, with shape (users, length, size).
         """
-        vectors = self.vectors(movies)
+        vectors = self.vectors(movies, stars)
         visible = visible_positions(movies)
         for block in self.blocks:
             vectors = block(vectors, visible)

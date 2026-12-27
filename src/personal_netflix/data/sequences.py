@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 PADDING = 0  # Means "nothing here", so real movies are numbered from 1.
+N_STAR_NUMBERS = 10  # Star numbers count half stars, from 1 (0.5 stars) to 10 (5 stars).
 
 
 def input_and_target(history: np.ndarray, length: int) -> tuple[np.ndarray, np.ndarray]:
@@ -49,32 +50,40 @@ def cut_into_pieces(history: np.ndarray, length: int) -> list[np.ndarray]:
     return pieces
 
 
+class History(NamedTuple):
+    movies: np.ndarray  # The movie numbers of one user, oldest first
+    stars: np.ndarray  # The star number this user gave to each of these movies
+
+
 def user_histories(
     ratings: pd.DataFrame, movie_ids: np.ndarray, seed: int = 0
-) -> dict[int, np.ndarray]:
-    """Return the movies of every user as movie numbers, oldest first.
+) -> dict[int, History]:
+    """Return the movies of every user and the stars they gave them, oldest first.
 
     Many ratings of one user have exactly the same time. Their order is unknown, so it is random.
     Sorting them by movie id instead would teach the model a pattern that is not real.
 
     Args:
-        ratings: One row per rating, with userId, movieId and timestamp.
+        ratings: One row per rating, with userId, movieId, rating and timestamp.
         movie_ids: The known movies, sorted. The first one gets number 1. Others are left out.
         seed: Makes the random order reproducible.
     """
     known = ratings["movieId"].isin(movie_ids).to_numpy()
-    users, movies, times = (
-        ratings[column].to_numpy()[known] for column in ("userId", "movieId", "timestamp")
+    users, movies, ratings_given, times = (
+        ratings[column].to_numpy()[known] for column in ("userId", "movieId", "rating", "timestamp")
     )
     tie_breaker = np.random.default_rng(seed).random(len(users), dtype=np.float32)
     order = np.lexsort((tie_breaker, times, users))
     numbers = (np.searchsorted(movie_ids, movies[order]) + 1).astype(np.int32)
+    stars = np.rint(ratings_given[order] * 2).astype(np.int32)
     user_ids, starts = np.unique(users[order], return_index=True)
-    return dict(zip(user_ids.tolist(), np.split(numbers, starts[1:]), strict=True))
+    histories = map(History, np.split(numbers, starts[1:]), np.split(stars, starts[1:]))
+    return dict(zip(user_ids.tolist(), histories, strict=True))
 
 
 class TrainingExamples(NamedTuple):
-    inputs: np.ndarray  # What the model sees, with shape (pieces, length)
+    inputs: np.ndarray  # The movies the model sees, with shape (pieces, length)
+    stars: np.ndarray  # The star numbers of these movies, with shape (pieces, length)
     targets: np.ndarray  # What it must guess, with shape (pieces, length)
     movie_ids: np.ndarray  # The MovieLens id of movie number i is movie_ids[i - 1]
 
@@ -83,12 +92,16 @@ def training_examples(ratings: pd.DataFrame, length: int) -> TrainingExamples:
     """Turn a table of ratings into everything the transformer needs for training."""
     movie_ids = np.unique(ratings["movieId"].to_numpy())
     pieces = [
-        piece
-        for history in user_histories(ratings, movie_ids).values()
-        for piece in cut_into_pieces(history, length)
+        History(*piece)
+        for movies, stars in user_histories(ratings, movie_ids).values()
+        for piece in zip(
+            cut_into_pieces(movies, length), cut_into_pieces(stars, length), strict=True
+        )
     ]
     inputs = np.empty((len(pieces), length), dtype=np.int32)
+    stars = np.empty((len(pieces), length), dtype=np.int32)
     targets = np.empty((len(pieces), length), dtype=np.int32)
     for i, piece in enumerate(pieces):
-        inputs[i], targets[i] = input_and_target(piece, length)
-    return TrainingExamples(inputs, targets, movie_ids)
+        inputs[i], targets[i] = input_and_target(piece.movies, length)
+        stars[i], _ = input_and_target(piece.stars, length)  # The target's stars are a secret
+    return TrainingExamples(inputs, stars, targets, movie_ids)

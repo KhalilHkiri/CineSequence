@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from personal_netflix.data.sequences import (
+    PADDING,
     cut_into_pieces,
     input_and_target,
     training_examples,
@@ -63,6 +64,7 @@ def ratings():
         {
             "userId": [2, 1, 1, 2, 1, 3],
             "movieId": [50, 30, 10, 10, 99, 30],
+            "rating": [5.0, 0.5, 3.0, 4.5, 1.0, 2.0],
             "timestamp": [5, 9, 3, 7, 4, 1],
         }
     )
@@ -70,7 +72,7 @@ def ratings():
 
 def test_user_histories_are_numbered_and_in_order_of_time(ratings):
     histories = user_histories(ratings, movie_ids=np.array([10, 30, 50, 99]))
-    assert {user: history.tolist() for user, history in histories.items()} == {
+    assert {user: history.movies.tolist() for user, history in histories.items()} == {
         1: [1, 4, 2],
         2: [3, 1],
         3: [2],
@@ -79,25 +81,54 @@ def test_user_histories_are_numbered_and_in_order_of_time(ratings):
 
 def test_user_histories_leave_out_unknown_movies(ratings):
     histories = user_histories(ratings, movie_ids=np.array([10, 30]))
-    assert {user: history.tolist() for user, history in histories.items()} == {
+    assert {user: history.movies.tolist() for user, history in histories.items()} == {
         1: [1, 2],
         2: [1],
         3: [2],
+    }
+    assert {user: history.stars.tolist() for user, history in histories.items()} == {
+        1: [6, 1],
+        2: [9],
+        3: [4],
+    }
+
+
+def test_user_histories_keep_the_stars_next_to_their_movie(ratings):
+    histories = user_histories(ratings, movie_ids=np.array([10, 30, 50, 99]))
+    assert {user: history.stars.tolist() for user, history in histories.items()} == {
+        1: [6, 2, 1],  # 3, 1 and 0.5 stars
+        2: [10, 9],
+        3: [4],
     }
 
 
 def test_ratings_at_the_same_time_are_not_sorted_by_movie():
     movies = np.arange(1, 101)
-    same_time = pd.DataFrame({"userId": 1, "movieId": movies, "timestamp": 5})
-    history = user_histories(same_time, movies)[1]
+    same_time = pd.DataFrame({"userId": 1, "movieId": movies, "rating": 3.0, "timestamp": 5})
+    history = user_histories(same_time, movies)[1].movies
     assert history.tolist() != movies.tolist()
     assert sorted(history.tolist()) == movies.tolist()
-    np.testing.assert_array_equal(history, user_histories(same_time, movies)[1])
+    np.testing.assert_array_equal(history, user_histories(same_time, movies)[1].movies)
 
 
 def test_training_examples(ratings):
     examples = training_examples(ratings, length=3)
     # User 3 has only one movie, so there is nothing to guess.
     assert examples.inputs.tolist() == [[0, 1, 4], [0, 0, 3]]
+    assert examples.stars.tolist() == [[0, 6, 2], [0, 0, 10]]  # Those of the inputs
     assert examples.targets.tolist() == [[0, 4, 2], [0, 0, 1]]
     assert examples.movie_ids.tolist() == [10, 30, 50, 99]
+
+
+def test_stars_stay_with_their_movie_in_long_histories():
+    """Every movie gets its own stars, so one slip anywhere would show."""
+    rng = np.random.default_rng(0)
+    rows = [(user, movie) for user in range(5) for movie in rng.permutation(333)[: 60 * user + 1]]
+    ratings = pd.DataFrame(rows, columns=["userId", "movieId"])
+    ratings["rating"] = (ratings["movieId"] % 10 + 1) / 2
+    ratings["timestamp"] = rng.integers(0, 50, len(ratings))  # Many ties
+    examples = training_examples(ratings, length=50)
+    real = examples.inputs != PADDING
+    movie_ids = examples.movie_ids[examples.inputs[real] - 1]
+    np.testing.assert_array_equal(examples.stars[real], movie_ids % 10 + 1)
+    assert np.all(examples.stars[~real] == PADDING)

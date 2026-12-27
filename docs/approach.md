@@ -201,7 +201,7 @@ it to get a simple baseline, and then test these changes one at a time, so that 
 
 | Change | Idea | Result |
 |---|---|---|
-| Stars in the input | Add a learned vector for the rating, like the one for the position | Not tested yet |
+| Stars in the input | Add a learned vector for the rating, like the one for the position | Built, results to follow |
 | Liked movies as targets | Only practise guessing movies rated 4 or higher | Not tested yet |
 
 ### The training

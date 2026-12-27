@@ -21,14 +21,15 @@ from personal_netflix.models.transformer_recommender import TransformerRecommend
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--epochs", type=int, default=5)
-    n_epochs = parser.parse_args().epochs
+    parser.add_argument("--stars", action="store_true", help="let the model see the stars")
+    arguments = parser.parse_args()
 
     train, validation, _ = split_by_date(load_ratings(download(LARGE)), "2022-01-01", "2023-01-01")
-    train = train[["userId", "movieId", "timestamp"]].copy()  # The model ignores the stars.
-    run = f"transformer-{datetime.now():%Y-%m-%d-%H%M}"
+    name = "transformer-stars" if arguments.stars else "transformer"
+    run = f"{name}-{datetime.now():%Y-%m-%d-%H%M}"
     folder = Path("data/models") / run
     folder.mkdir(parents=True)
-    model = TransformerRecommender(n_epochs=n_epochs)
+    model = TransformerRecommender(n_epochs=arguments.epochs, use_stars=arguments.stars)
     start = time.perf_counter()
 
     def after_epoch(number: int) -> dict[str, float]:

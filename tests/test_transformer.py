@@ -43,6 +43,42 @@ def test_padding_has_a_zero_movie_vector_that_training_leaves_alone(vectors):
     assert torch.any(vectors.movie_vectors.weight.grad[7] != 0)
 
 
+# Star numbers count half stars: 0.5 stars is 1, 3 stars is 6 and 5 stars is 10. 0 is padding.
+def test_adds_the_star_vector_too(vectors):
+    result = vectors(torch.tensor([[5, 7, 1, 3]]), torch.tensor([[2, 10, 1, 6]]))
+    expected = (
+        vectors.movie_vectors.weight[7]
+        + vectors.position_vectors.weight[1]
+        + vectors.star_vectors.weight[10]
+    )
+    torch.testing.assert_close(result[0, 1], expected)
+
+
+def test_loved_and_hated_movies_get_different_vectors(vectors):
+    movies = torch.tensor([[5, 7, 1, 3]])
+    loved = vectors(movies, torch.tensor([[6, 10, 6, 6]]))
+    hated = vectors(movies, torch.tensor([[6, 1, 6, 6]]))
+    assert not torch.allclose(loved[0, 1], hated[0, 1])
+    torch.testing.assert_close(loved[0, 2], hated[0, 2])  # The other movies stay the same
+
+
+def test_works_without_stars_like_before(vectors):
+    result = vectors(torch.tensor([[5, 7, 1, 3]]))
+    expected = vectors.movie_vectors.weight[7] + vectors.position_vectors.weight[1]
+    torch.testing.assert_close(result[0, 1], expected)
+
+
+def test_padding_has_a_zero_star_vector_that_training_leaves_alone(vectors):
+    assert torch.all(vectors.star_vectors.weight[PADDING] == 0)
+    vectors(torch.tensor([[0, 0, 7, 2]]), torch.tensor([[0, 0, 10, 3]])).sum().backward()
+    assert torch.all(vectors.star_vectors.weight.grad[PADDING] == 0)
+    assert torch.any(vectors.star_vectors.weight.grad[10] != 0)
+
+
+def test_star_vectors_start_with_small_numbers(vectors):
+    assert vectors.star_vectors.weight.abs().max() < 0.2
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a graphics card")
 def test_works_on_the_graphics_card(vectors):
     movies = torch.tensor([[0, 0, 7, 2]])
@@ -207,8 +243,18 @@ def test_model_does_not_see_the_answer(model):
     assert not torch.allclose(one[0, 3], other[0, 3])
 
 
-def test_model_training_reaches_every_block(model):
-    model.scores(model(torch.tensor([[5, 7, 1, 3]]))).logsumexp(dim=-1).sum().backward()
+def test_model_uses_the_stars_but_never_later_ones(model):
+    movies = torch.tensor([[5, 7, 1, 3]])
+    loved = model(movies, torch.tensor([[6, 6, 10, 6]]))
+    hated = model(movies, torch.tensor([[6, 6, 1, 6]]))  # Only the third movie's stars differ
+    torch.testing.assert_close(loved[0, :2], hated[0, :2])
+    assert not torch.allclose(loved[0, 2], hated[0, 2])
+    assert not torch.allclose(loved[0, 3], hated[0, 3])
+
+
+def test_model_training_reaches_every_part(model):
+    result = model(torch.tensor([[5, 7, 1, 3]]), torch.tensor([[6, 10, 1, 6]]))
+    model.scores(result).logsumexp(dim=-1).sum().backward()
     without_gradient = [name for name, weight in model.named_parameters() if weight.grad is None]
     assert len(list(model.parameters())) > 20  # The blocks must be registered with PyTorch
     assert without_gradient == []
