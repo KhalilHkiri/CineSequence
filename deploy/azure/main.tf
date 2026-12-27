@@ -46,6 +46,13 @@ resource "azurerm_container_app_environment" "main" {
   location                   = data.azurerm_resource_group.main.location
   logs_destination           = "log-analytics"
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
+
+  # Without a profile, Azure creates an "express" environment, which cannot run the trainer.
+  # Consumption means that we only pay while something runs.
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 resource "azurerm_container_app" "main" {
