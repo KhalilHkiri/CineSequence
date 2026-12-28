@@ -33,9 +33,9 @@ class TwoTowerRecommender:
         self,
         length: int = 50,
         size: int = 64,
-        n_epochs: int = 20,
+        n_epochs: int = 60,
         batch_size: int = 1024,
-        learning_rate: float = 0.001,
+        learning_rate: float = 0.003,
         seed: int = 0,
         correct_popularity: bool = True,
     ) -> None:

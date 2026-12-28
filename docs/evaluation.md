@@ -177,17 +177,29 @@ those they disliked. We keep the version without stars, because it is simpler.
 
 ## First results of the two-tower network
 
-Trained for 20 epochs with untuned settings, which takes about 6 minutes on an RTX 2060:
+We trained it for 60 epochs with three learning rates and changed nothing else. One run takes about 15
+minutes on an RTX 2060. Single epochs jump up and down, so we compare the average of the last 10:
 
-| Epoch | Recall@10 | NDCG@10 |
-|---|---|---|
-| 1 | 0.0078 | 0.0143 |
-| 5 | 0.0214 | 0.0425 |
-| 10 | 0.0350 | 0.0655 |
-| 20 | 0.0416 | 0.0751 |
+| Learning rate | Recall@10 | NDCG@10 | Best single epoch (Recall@10) |
+|---|---|---|---|
+| 0.001 | 0.0472 | 0.0880 | 0.0488 (epoch 58) |
+| **0.003** | **0.0501** | **0.0921** | 0.0520 (epoch 60) |
+| 0.01 | 0.0404 | 0.0728 | 0.0475 (epoch 43) |
 
-It beats the popularity baseline, but not yet the other models. The scores were still rising after 20
-epochs, so the next step is to train longer. To reproduce the table, run
+For each user, we averaged the recall over these 10 epochs and compared with 0.003:
+
+| Comparison | 0.003 better | 0.003 worse | p-value |
+|---|---|---|---|
+| Against 0.001 | 1,498 | 1,096 | < 0.001 |
+| Against 0.01 | 1,842 | 1,014 | < 0.001 |
+
+- **0.001 is too small.** After 60 epochs it is still behind.
+- **0.01 is too big.** Its scores get worse after epoch 30, and even the training loss goes up for a while.
+- **It comes close to matrix factorisation (0.0515), but does not beat it.** The best single epoch is higher,
+  but picking the best of 60 favours lucky ones.
+
+With 0.003, the scores barely change after epoch 30, so training longer is unlikely to help much. Next, we
+give the model more information about the movies: the tags. To reproduce the best run, use
 `uv run python -m cinesequence.evaluation.train_two_tower`.
 
 ## How to read the scores

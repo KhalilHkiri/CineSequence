@@ -73,6 +73,11 @@ resource "azapi_resource" "environment" {
       }
     }
   }
+
+  # The address of the app belongs to the environment. Rather fail than replace it by accident.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "azurerm_container_app" "main" {

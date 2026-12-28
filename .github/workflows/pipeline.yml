@@ -61,6 +61,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY == 'true'
     runs-on: ubuntu-latest
     concurrency: deploy # One at a time
+    outputs:
+      url: ${{ steps.check.outputs.url }}
     permissions:
       contents: read
       id-token: write # Lets GitHub sign in to Azure without a password.
@@ -80,11 +82,39 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false # It could add text to the address that we read below.
       - run: terraform init -backend-config="storage_account_name=${{ vars.STATE_ACCOUNT }}"
       - run: terraform apply -auto-approve
       - name: Check that the app answers
+        id: check
         run: |
           url=$(terraform output -raw url)
           curl --fail --silent --show-error --max-time 60 --retry 5 --retry-delay 5 --retry-all-errors "$url/api/health"
           echo "Running at $url" >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=App::Running at $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+  # https://khalilhkiri.github.io/CineSequence always forwards to the current address on Azure.
+  page:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write # Proves to GitHub Pages where the page comes from.
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fill in the address
+        env:
+          URL: ${{ needs.deploy.outputs.url }}
+        run: |
+          [[ "$URL" =~ ^https://[a-z0-9.-]+$ ]] || { echo "Not an address: '$URL'"; exit 1; }
+          sed -i "s|APP_URL|$URL|g" deploy/page/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: deploy/page
+      - uses: actions/deploy-pages@v5
+        id: page

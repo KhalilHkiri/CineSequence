@@ -41,7 +41,7 @@ under **Cost Management**, then **Budgets**. It sends an email, but does not sto
 ```mermaid
 flowchart LR
     merge[Merge to main] --> checks[Tests] --> image[Build the image] --> deploy[Update Azure]
-    deploy --> test[Is the app healthy?]
+    deploy --> test[Is the app healthy?] --> page[Update the permanent address]
 ```
 
 [`pipeline.yml`](../.github/workflows/pipeline.yml) does all of this by itself. If a test fails, nothing
@@ -49,6 +49,15 @@ is deployed. Pull requests are only tested. To go back to an older version, reve
 
 GitHub signs in to Azure **without a stored password**: Azure trusts short-lived tokens that GitHub issues
 for this repository only. The pipeline may only change the resource group `cinesequence`.
+
+### The permanent address
+
+<https://khalilhkiri.github.io/CineSequence/> never changes. It is a [small page](../deploy/page/index.html) on
+GitHub Pages that wakes the app up, shows that it is starting, and then forwards the visitor to Azure.
+
+The address on Azure belongs to the environment, and stays the same as long as the environment exists.
+Terraform refuses to replace it (`prevent_destroy`). If you want to replace it on purpose, remove that line
+first. The page gets the new address with the same deployment.
 
 ## Once: prepare
 
@@ -74,7 +83,8 @@ for this repository only. The pipeline may only change the resource group `cines
    `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `DATABASE_URL` (Neon, with connection pooling turned off) and
    `TMDB_TOKEN`.
 2. **Variables:** `STATE_ACCOUNT` (name of the storage account) and `DEPLOY` with the value `true`.
-3. After the first build, make the package `cinesequence` public, so that Azure can download it. It contains the
+3. **Pages:** choose **GitHub Actions** as the source.
+4. After the first build, make the package `cinesequence` public, so that Azure can download it. It contains the
    code, but no data or passwords.
 
 ## Look after it

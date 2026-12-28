@@ -21,7 +21,8 @@ from cinesequence.models.two_tower_recommender import TwoTowerRecommender
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--epochs", type=int, default=60)
+    parser.add_argument("--learning-rate", type=float, default=0.003)
     parser.add_argument(
         "--no-correction", action="store_true", help="let popular movies be pushed down"
     )
@@ -31,11 +32,15 @@ def main() -> None:
     train, validation, _ = split_by_date(load_ratings(data), "2022-01-01", "2023-01-01")
     movies = pd.read_csv(data / "movies.csv")
     name = "two-tower-uncorrected" if arguments.no_correction else "two-tower"
+    if arguments.learning_rate != parser.get_default("learning_rate"):
+        name += f"-lr{arguments.learning_rate}"
     run = f"{name}-{datetime.now():%Y-%m-%d-%H%M}"
     folder = Path("data/models") / run
     folder.mkdir(parents=True)
     model = TwoTowerRecommender(
-        n_epochs=arguments.epochs, correct_popularity=not arguments.no_correction
+        n_epochs=arguments.epochs,
+        learning_rate=arguments.learning_rate,
+        correct_popularity=not arguments.no_correction,
     )
     start = time.perf_counter()
 
