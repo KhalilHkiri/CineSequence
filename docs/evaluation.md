@@ -175,6 +175,21 @@ training run to the next.
 One possible reason is that the model still practises guessing every movie the user rated next, including
 those they disliked. We keep the version without stars, because it is simpler.
 
+## First results of the two-tower network
+
+Trained for 20 epochs with untuned settings, which takes about 6 minutes on an RTX 2060:
+
+| Epoch | Recall@10 | NDCG@10 |
+|---|---|---|
+| 1 | 0.0078 | 0.0143 |
+| 5 | 0.0214 | 0.0425 |
+| 10 | 0.0350 | 0.0655 |
+| 20 | 0.0416 | 0.0751 |
+
+It beats the popularity baseline, but not yet the other models. The scores were still rising after 20
+epochs, so the next step is to train longer. To reproduce the table, run
+`uv run python -m cinesequence.evaluation.train_two_tower`.
+
 ## How to read the scores
 
 | Model | Recall@10 | NDCG@10 |

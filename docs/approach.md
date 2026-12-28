@@ -232,7 +232,10 @@ is played would have a much better signal.
 
 ## Two-tower network (in progress)
 
-*Code: [`two_tower.py`](../src/cinesequence/models/two_tower.py) and
+*Code: [`two_tower.py`](../src/cinesequence/models/two_tower.py),
+[`two_tower_training.py`](../src/cinesequence/models/two_tower_training.py),
+[`two_tower_recommender.py`](../src/cinesequence/models/two_tower_recommender.py),
+[`hidden_movies.py`](../src/cinesequence/data/hidden_movies.py) and
 [`genres.py`](../src/cinesequence/data/genres.py)*
 
 Because the order of the ratings says little about the order of watching, the next model ignores it. It
@@ -251,4 +254,28 @@ models above use.
 - **A small network in each tower** (linear, ReLU, linear), so that two genres together can mean something
   else than each one alone.
 
-The towers are written and tested. The training comes next.
+### The training: guess the hidden movie
+
+For each user, we hide one random liked movie and build the user's vector from the others, at most 50.
+The model must then recognise the hidden movie. The hidden movies of the other users in the batch are the
+wrong answers (in-batch negatives). The loss is the cross-entropy over these 1,024 movies, which is much
+cheaper than scoring all 73,483. In each epoch, every user gets one question with a newly chosen movie.
+
+### Popular movies need a correction
+
+A popular movie is hidden for many users, so it is also a wrong answer for almost everybody else. Training
+pushes its score down again and again, while an unknown film is almost never in a batch. We therefore
+subtract $`\log Q`$ from each score during training, where $`Q`$ is the chance that the movie is the
+hidden one (Yi et al., 2019, "Sampling-Bias-Corrected Neural Modeling for Large Corpus Item
+Recommendations"). When recommending, we use the scores without it.
+
+It decides whether the model works at all. We trained on half of the users for 20 epochs and checked 600
+validation users:
+
+| | Recall@10 | NDCG@10 | Likes of the median recommended movie |
+|---|---|---|---|
+| Without the correction | 0.0003 | 0.0002 | 1 |
+| With the correction | 0.0374 | 0.0739 | 16,872 |
+
+The first results on all users are in
+[the evaluation](evaluation.md#first-results-of-the-two-tower-network).

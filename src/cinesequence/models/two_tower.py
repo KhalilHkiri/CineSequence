@@ -81,3 +81,17 @@ class UserTower(nn.Module):
             Vectors, with shape (users, size).
         """
         return self.network(average_of_movies(vectors, movies))
+
+
+class TwoTowerModel(nn.Module):
+    """Both towers together. The movie tower also describes the movies a user liked.
+
+    Args:
+        genres: The genres of every movie number, with shape (n_movies + 1, n_genres).
+        size: The number of values in each vector.
+    """
+
+    def __init__(self, genres: torch.Tensor, size: int):
+        super().__init__()
+        self.movie_tower = MovieTower(genres, size)
+        self.user_tower = UserTower(size)
