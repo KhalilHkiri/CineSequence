@@ -131,3 +131,11 @@ def test_training_with_stars_works_on_the_graphics_card(model, pieces):
     model.cuda()
     stars = (pieces[0] != 0).long() * 10
     train_one_epoch(model, torch.optim.Adam(model.parameters()), *pieces, batch_size=4, stars=stars)
+
+
+def test_hidden_targets_do_not_count(model):
+    inputs = torch.tensor([[0, 1, 2, 3]])
+    targets = torch.tensor([[0, 0, 3, 0]])  # Only position 2 has something to guess
+    percentages = model.scores(model(inputs)).softmax(dim=-1)
+    expected = -percentages[0, 2, 3].log()
+    torch.testing.assert_close(next_movie_loss(model, inputs, targets), expected)

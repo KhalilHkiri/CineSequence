@@ -202,7 +202,7 @@ it to get a simple baseline, and then test these changes one at a time, so that 
 | Change | Idea | Result |
 |---|---|---|
 | Stars in the input | Add a learned vector for the rating, like the one for the position | [No clear difference](evaluation.md#does-the-transformer-need-the-stars) |
-| Liked movies as targets | Only practise guessing movies rated 4 or higher | Not tested yet |
+| Liked movies as targets | Only practise guessing movies rated 4 or higher | Written, but not trained yet |
 
 ### The training
 
@@ -229,3 +229,26 @@ The timestamps say when a movie was rated. Half of the ratings in MovieLens 32M 
 after the same user's previous one, and 17% have exactly the same time. Part of the order may therefore
 reflect how the website listed the movies, not what people watched next. A service that records when a movie
 is played would have a much better signal.
+
+## Two-tower network (in progress)
+
+*Code: [`two_tower.py`](../src/cinesequence/models/two_tower.py) and
+[`genres.py`](../src/cinesequence/data/genres.py)*
+
+Because the order of the ratings says little about the order of watching, the next model ignores it. It
+sees the liked movies of a user as an unordered collection. It also reads the genres, which none of the
+models above use.
+
+| Part | Input | Output |
+|---|---|---|
+| Movie tower | A learned vector for the movie, next to its genres (1 or 0 for each) | A vector for the movie |
+| User tower | The average of the vectors of the movies the user liked | A vector for the user |
+| Score | Both vectors | Their dot product |
+
+- **Two towers, because there are many movies.** The movie tower never sees the user, so all movie vectors
+  can be calculated in advance. For a visitor, only the small user tower has to run.
+- **An average and not a sum.** A sum would grow with the number of liked movies.
+- **A small network in each tower** (linear, ReLU, linear), so that two genres together can mean something
+  else than each one alone.
+
+The towers are written and tested. The training comes next.

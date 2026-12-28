@@ -132,3 +132,22 @@ def test_stars_stay_with_their_movie_in_long_histories():
     movie_ids = examples.movie_ids[examples.inputs[real] - 1]
     np.testing.assert_array_equal(examples.stars[real], movie_ids % 10 + 1)
     assert np.all(examples.stars[~real] == PADDING)
+
+
+def test_only_liked_movies_are_targets():
+    # One user: Harry Potter 5 stars, Alien 1, Shrek 4, Cats 2. The movies get the numbers 1 to 4.
+    ratings = pd.DataFrame(
+        {
+            "userId": [1, 1, 1, 1],
+            "movieId": [10, 20, 30, 40],
+            "rating": [5.0, 1.0, 4.0, 2.0],
+            "timestamp": [100, 200, 300, 400],
+        }
+    )
+    examples = training_examples(ratings, length=4, only_liked=True)
+    assert examples.inputs.tolist() == [[0, 1, 2, 3]]
+    assert examples.stars.tolist() == [[0, 10, 2, 8]]
+    assert examples.targets.tolist() == [[0, 0, 3, 0]]
+
+    everything = training_examples(ratings, length=4)
+    assert everything.targets.tolist() == [[0, 2, 3, 4]]

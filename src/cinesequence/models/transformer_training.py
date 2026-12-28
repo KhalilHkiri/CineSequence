@@ -27,9 +27,9 @@ def next_movie_loss(
     Returns:
         The average cross-entropy, a single number.
     """
-    real = model(inputs, stars)[inputs != PADDING]
+    real = model(inputs, stars)[targets != PADDING]
     scores = model.scores(real)
-    return torch.nn.functional.cross_entropy(scores, targets[inputs != PADDING])
+    return torch.nn.functional.cross_entropy(scores, targets[targets != PADDING])
 
 
 def train_one_epoch(

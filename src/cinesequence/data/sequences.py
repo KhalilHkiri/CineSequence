@@ -7,6 +7,7 @@ import pandas as pd
 
 PADDING = 0  # Means "nothing here", so real movies are numbered from 1.
 N_STAR_NUMBERS = 10  # Star numbers count half stars, from 1 (0.5 stars) to 10 (5 stars).
+STARS_LIKED = 8  # The star number of 4 stars. From here on, a movie counts as liked.
 
 
 def input_and_target(history: np.ndarray, length: int) -> tuple[np.ndarray, np.ndarray]:
@@ -88,8 +89,16 @@ class TrainingExamples(NamedTuple):
     movie_ids: np.ndarray  # The MovieLens id of movie number i is movie_ids[i - 1]
 
 
-def training_examples(ratings: pd.DataFrame, length: int) -> TrainingExamples:
-    """Turn a table of ratings into everything the transformer needs for training."""
+def training_examples(
+    ratings: pd.DataFrame, length: int, only_liked: bool = False
+) -> TrainingExamples:
+    """Turn a table of ratings into everything the transformer needs for training.
+
+    Args:
+        ratings: One row per rating, with userId, movieId, rating and timestamp.
+        length: The number of positions the model has.
+        only_liked: Replace the targets with less than 4 stars by padding, so they do not count.
+    """
     movie_ids = np.unique(ratings["movieId"].to_numpy())
     pieces = [
         History(*piece)
@@ -100,8 +109,12 @@ def training_examples(ratings: pd.DataFrame, length: int) -> TrainingExamples:
     ]
     inputs = np.empty((len(pieces), length), dtype=np.int32)
     stars = np.empty((len(pieces), length), dtype=np.int32)
+    target_stars = np.empty((len(pieces), length), dtype=np.int32)
     targets = np.empty((len(pieces), length), dtype=np.int32)
     for i, piece in enumerate(pieces):
         inputs[i], targets[i] = input_and_target(piece.movies, length)
-        stars[i], _ = input_and_target(piece.stars, length)  # The target's stars are a secret
+        # The model never sees the stars of the targets. They only decide which targets count.
+        stars[i], target_stars[i] = input_and_target(piece.stars, length)
+    if only_liked:
+        targets[target_stars < STARS_LIKED] = PADDING
     return TrainingExamples(inputs, stars, targets, movie_ids)
